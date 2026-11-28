@@ -45,7 +45,7 @@ export class Game {
     this.audio = new Audio(this.settings);
     this.input = new Input(canvas.parentElement, this.events);
     this.effects = new Effects(this.scene, this.gfx, this.cameraRig, this.audio);
-    this.weather = new Weather(this.scene, this.effects);
+    this.weather = new Weather(this.effects);
 
     this.time = 0;
     this.acc = 0;
@@ -110,7 +110,7 @@ export class Game {
     this.gfx.applyMood(m);
     this.arena.applyMood(m);
     HEADLIGHT_MATERIAL.opacity = m.headlights;
-    this.weather.setMood(m.weather, m.haze);
+    this.weather.setMood(m.haze);
     if (this.settings.mood !== id) { this.settings.mood = id; saveSettings(this.settings); }
   }
 
@@ -337,7 +337,7 @@ export class Game {
       this.audio.updateEngine(b.speed / b.p.boostSpeed, lv.controls.throttle, b.boosting, lv.alive ? lv.skidAmount || 0 : 0, active && lv.alive);
     }
     if (this.state === 'menu' || this.state === 'paused') this.audio.updateEngine(0, 0, false, 0, false);
-    this.weather.update(vdt, this.effects.focus.x, this.effects.focus.z, this.gfx.pixelScale, this.effects.density);
+    this.weather.update(vdt, this.effects.focus.x, this.effects.focus.z, this.effects.density);
     this.effects.update(vdt);
     this.gfx.followShadow(this.effects.focus.x, this.effects.focus.z);
     if (this.state !== 'menu') this.hud.update(dt);

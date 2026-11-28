@@ -44,7 +44,7 @@ Drifting refills boost. Gunfire bends toward targets in front of you. The mortar
 - **Cinderhalt Downtown** (236 m) — big street grid: alleys through every block, parking lots full of
   explosive wrecks, foundry yards with vents, steam vents at crossings and the relay-pylon plaza.
 - **Moods** — every arena can be played at *Dust Dusk* (warm haze) or *Night Shift* (lamp pools,
-  headlights, falling ash). Chosen on the title screen.
+  headlights). Chosen on the title screen.
 - **Proving Grounds mode** — free-for-all: every Lamplighter sentry drone rides for itself, so drones fight
   each other as well as you. Every 5 wrecks *you* score raises the tier (tougher, smarter, more drones).
 - Pickups: Repair, Seeker rockets, Volt Cell (boost refill).
@@ -69,7 +69,7 @@ src/
   arenas/               arena definitions (layout, floor painter, landmarks), shared moods + registry
   world/                Arena builder, Buildings (merged city blocks), Props, Hazards, Pickups
   fx/                   Particles (GPU points), Debris, SkidMarks, Decals, Lightmaps (fake headlights /
-                        lamp pools), Weather (dust/ash + haze), Effects facade
+                        lamp pools), Weather (low haze), Effects facade
   ui/                   HUD, Minimap, Menu, TouchControls
   story/lore.js         shared world text
 ```
@@ -83,7 +83,7 @@ src/
 - **Arena:** copy `src/arenas/provingPit.js` or `downtown.js` (ramps, blocks, pillars, buildings, props,
   hazards, pickups, lamps, spawns, optional `nav` street nodes for bots, `paintGround`, `decorate`) and
   register it in `src/arenas/index.js` (+ `ARENA_ORDER`).
-- **Mood:** add a preset to `src/arenas/moods.js` (lights, fog, grade, lamps/windows/headlights, weather)
+- **Mood:** add a preset to `src/arenas/moods.js` (lights, fog, grade, lamps/windows/headlights, haze)
   and reference it from an arena's `moods`.
 - **Pickup:** add an entry to `PICKUP_TYPES` in `src/world/Pickups.js`.
 
