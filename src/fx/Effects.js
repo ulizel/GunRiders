@@ -12,7 +12,7 @@ const C = (hex) => new THREE.Color(hex);
 const COL = {
   white: C(0xfff4dc), yellow: C(0xffd27a), orange: C(0xff7a1f), red: C(0xc02a10), ember: C(0xff5a10),
   smokeDark: C(0x2a2c30), smoke: C(0x5a5e63), smokeLight: C(0xa3a7ab), dust: C(0x9a9c9c),
-  spark: C(0xffc860), blue: C(0x7fd6ff), cyan: C(0x45e0ff), green: C(0x7dff8a), black: C(0x000000),
+  spark: C(0xffc860), blue: C(0x7fd6ff), cyan: C(0x45e0ff), ice: C(0xbfefff), green: C(0x7dff8a), black: C(0x000000),
 };
 export { COL as FX_COLORS };
 
@@ -191,6 +191,23 @@ export class Effects {
     }
     this.vfx.emit('flash', x, y, z, 0, 0, 0, 0.2, 4, c.r, c.g, c.b);
     this.ring(x, 0, z, 4, 0.35, color);
+  }
+
+  /** Freeze bolt impact: shards of ice and a cold flash. */
+  iceBurst(x, y, z, scale = 1) {
+    const c = COL.ice;
+    this.vfx.emit('flash', x, y, z, 0, 0, 0, 0.18, 5 * scale, c.r, c.g, c.b);
+    for (let i = 0, n = this.n(18 * scale, x, z); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 6 + Math.random() * 10;
+      this.vfx.emit('spark', x, y, z, Math.cos(a) * s, 2 + Math.random() * 6, Math.sin(a) * s, 0.5, 0.35, c.r * 1.6, c.g * 1.6, c.b * 1.6);
+    }
+    this.ring(x, 0, z, 5 * scale, 0.35, 0x9fe8ff);
+  }
+
+  /** Drifting frost on a frozen car. */
+  iceSparkle(x, y, z) {
+    const c = COL.ice;
+    this.vfx.emit('glow', x + rnd(1.2), y + rnd(0.5), z + rnd(1.8), 0, 0.6, 0, 0.5, 0.5, c.r * 1.5, c.g * 1.5, c.b * 1.5);
   }
 
   particleCount() { return this.vfx.count(); }

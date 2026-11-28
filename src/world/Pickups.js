@@ -2,6 +2,14 @@
 
 import * as THREE from 'three';
 import { glow, mat } from '../vehicles/parts.js';
+import { ARSENAL } from '../weapons/Arsenal.js';
+
+// Weapon pickups are generated from the Arsenal table so names/colors stay in one place.
+const weaponPickup = (id) => ({
+  label: ARSENAL[id].label, color: ARSENAL[id].color, respawn: 12, weapon: id,
+  can: (v) => v.arsenal.canTake(id),
+  apply: (v) => v.arsenal.give(id),
+});
 
 export const PICKUP_TYPES = {
   repair: {
@@ -9,16 +17,14 @@ export const PICKUP_TYPES = {
     can: (v) => v.health < v.maxHealth,
     apply: (v) => v.heal(v.maxHealth * 0.35),
   },
-  seekers: {
-    label: 'SEEKERS +4', color: 0x45e0ff, respawn: 12,
-    can: (v) => v.rockets.ammo < 8,
-    apply: (v) => { v.rockets.ammo = Math.min(8, v.rockets.ammo + 4); },
-  },
   cell: {
     label: 'VOLT CELL', color: 0xffd040, respawn: 10,
-    can: (v) => v.body.boostMeter < 0.95,
-    apply: (v) => { v.body.boostMeter = 1; },
+    can: (v) => v.body.boostMeter < 0.95 || v.energy.energy < v.energy.max * 0.95,
+    apply: (v) => { v.body.boostMeter = 1; v.energy.energy = v.energy.max; },
   },
+  seekers: weaponPickup('seekers'),
+  power: weaponPickup('power'),
+  ricochet: weaponPickup('ricochet'),
 };
 
 export class Pickups {
@@ -47,6 +53,8 @@ export class Pickups {
     const b = (w, h, d, x = 0, y = 0, z = 0, mm = m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
     if (type === 'repair') { b(0.9, 0.3, 0.3); b(0.3, 0.9, 0.3); }
     else if (type === 'seekers') { for (const x of [-0.35, 0, 0.35]) { b(0.18, 0.7, 0.18, x, 0, 0); const c = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.28, 6), m); c.position.set(x, 0.49, 0); g.add(c); } }
+    else if (type === 'power') { b(0.34, 1.0, 0.34); const c = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 6), m); c.position.y = 0.7; g.add(c); b(0.7, 0.12, 0.12, 0, -0.42, 0, frame); }
+    else if (type === 'ricochet') { const t = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 6, 12), m); t.rotation.x = Math.PI / 2.6; g.add(t); }
     else { b(0.55, 0.8, 0.4); b(0.25, 0.15, 0.2, 0, 0.48, 0, frame); }
     const cage = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.25 }));
     g.add(cage);
@@ -82,11 +90,12 @@ export class Pickups {
     }
   }
 
-  /** Nearest active pickup of a type (AI uses this). */
+  /** Nearest active pickup of a type or list of types (AI uses this). */
   nearest(type, x, z) {
     let best = null, bd = Infinity;
+    const types = [].concat(type);
     for (const p of this.items) {
-      if (!p.active || p.type !== type) continue;
+      if (!p.active || !types.includes(p.type)) continue;
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < bd) { bd = d; best = p; }
     }

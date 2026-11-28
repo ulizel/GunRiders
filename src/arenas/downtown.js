@@ -158,7 +158,8 @@ export default {
 
   pickups: [
     { type: 'repair', x: 0, z: -25 }, { type: 'repair', x: 0, z: 25 }, { type: 'repair', x: -100, z: -100 }, { type: 'repair', x: 100, z: 100 },
-    { type: 'seekers', x: -75, z: -75 }, { type: 'seekers', x: 75, z: 75 }, { type: 'seekers', x: -50, z: 25 }, { type: 'seekers', x: 50, z: -25 },
+    { type: 'seekers', x: -75, z: -75 }, { type: 'power', x: 75, z: 75 }, { type: 'ricochet', x: -50, z: 25 }, { type: 'seekers', x: 50, z: -25 },
+    { type: 'power', x: 0, z: 0 + 42 }, { type: 'ricochet', x: 100, z: 25 },
     { type: 'cell', x: 75, z: -75 }, { type: 'cell', x: -75, z: 75 }, { type: 'cell', x: -100, z: 50 }, { type: 'cell', x: 100, z: -50 },
   ],
 

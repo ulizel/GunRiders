@@ -23,17 +23,20 @@ no runtime CDN dependencies.
 
 ### Controls
 
-| Action        | Keyboard          | Gamepad          | Touch                         |
-|---------------|-------------------|------------------|-------------------------------|
-| Drive         | WASD / arrows     | RT / LT, L-stick | Left stick: point where to go |
-| Drift         | Space             | A                | DRIFT                         |
-| Boost         | Shift             | X                | BOOST                         |
-| Autocannon    | J / left click    | RB / B           | FIRE (hold)                   |
-| Ember Mortar  | K / right click   | LB               | MORTAR                        |
-| Seekers       | L / Q             | Y                | SEEK                          |
-| Pause         | Esc / P           | Start            | II                            |
+| Action               | Keyboard          | Gamepad          | Touch                         |
+|----------------------|-------------------|------------------|-------------------------------|
+| Drive                | WASD / arrows     | RT / LT, L-stick | Left stick: point where to go |
+| Drift / pivot        | Space             | A                | DRIFT (auto on sharp turns)   |
+| Boost                | Shift             | X                | BOOST                         |
+| Autocannon           | J / left click    | RB / B           | FIRE (hold)                   |
+| Ember Mortar         | K / right click   | LB               | MORTAR                        |
+| Pickup weapon        | L / Q             | Y                | WEAPON                        |
+| Cycle weapon         | E                 | R3 / Select      | ⟳                             |
+| Freeze/Shield/Jump/Mine | 1 / 2 / 3 / 4  | D-pad ↑ → ← ↓    | ENERGY → pick                 |
+| Pause                | Esc / P           | Start            | II                            |
 
-Drifting refills boost. Gunfire bends toward targets in front of you. The mortar arcs over cover.
+Handbrake + steer at speed is the fastest way to turn (a 180° in about a second); at low speed it pivots on the spot.
+Drifting refills boost and a committed drift gives a speed kick on exit. Energy refills over time.
 
 ## Current content
 
@@ -45,9 +48,12 @@ Drifting refills boost. Gunfire bends toward targets in front of you. The mortar
   explosive wrecks, foundry yards with vents, steam vents at crossings and the relay-pylon plaza.
 - **Moods** — every arena can be played in neutral *Daylight* or at *Night Shift* (lamp pools,
   headlights). Chosen on the title screen.
-- **Proving Grounds mode** — free-for-all: every Lamplighter sentry drone rides for itself, so drones fight
-  each other as well as you. Every 5 wrecks *you* score raises the tier (tougher, smarter, more drones).
-- Pickups: Repair, Seeker rockets, Volt Cell (boost refill).
+- **Last Rider Standing** — free-for-all: every sentry drone rides for itself, so drones fight each other
+  as well as you. You have 3 lives, each drone 2. Outlast everyone to win; results screen with rematch.
+- **Pickup weapons** (inventory, cycle, lock-on reticle): Seeker (homing), Power Missile (heavy, unguided),
+  Ricochet (bounces off walls, harder with each bounce).
+- **Energy moves** (one regenerating bar, every rider): Freeze bolt, Shield, Jump, rear Mine.
+- Pickups (labelled in the world): Repair, Volt Cell (boost + energy refill), the three weapons.
 
 ## Architecture
 
@@ -69,14 +75,14 @@ src/
   main.js               boot + WebGL check
   config.js             global tunables, quality presets, settings persistence
   game/Game.js          systems owner, fixed-tick simulation, render loop, gameplay authority
-  game/Match.js         mode rules: player slots, spawns, scoring, drone tiers
+  game/Match.js         mode rules: player slots, lives, eliminations, spawns, results
   core/                 Renderer (lights, IBL, post stack, moods, auto quality), GradeEffect,
                         CameraRig, Input, Audio (synth), events
   physics/              VehicleBody (arcade dynamics), collision primitives, impulse contacts
   entities/             Vehicle (body + procedural model + weapons + health), rimLight (fresnel rim shader)
   controllers/          LocalController (this device's input), BotController (AI)
   vehicles/             vehicle definitions (stats, handling, model builder) + registry
-  weapons/              Autocannon, EmberMortar, SeekerLauncher, Projectiles, targeting/aim-assist
+  weapons/              Autocannon, EmberMortar, Arsenal (pickup weapons), EnergyMoves, Projectiles, targeting
   arenas/               arena definitions (layout, floor painter, landmarks), shared moods + registry
   world/                Arena builder, Buildings (merged city blocks), Props, Hazards, Pickups
   fx/                   VFX (three.quarks presets), Effects facade (recipes: explosion, sparks, ...),
@@ -100,6 +106,9 @@ src/
   vehicle definition.
 - **Mood:** add a preset to `src/arenas/moods.js` (lights, fog, grade, lamps/windows/headlights, haze)
   and reference it from an arena's `moods`.
+- **Pickup weapon:** add an entry to `ARSENAL` in `src/weapons/Arsenal.js` (+ a projectile kind in
+  `Projectiles.js` if it flies differently); its pickup is generated automatically.
+- **Energy move:** add to `MOVES` in `src/weapons/EnergyMoves.js` and bind an input.
 - **Pickup:** add an entry to `PICKUP_TYPES` in `src/world/Pickups.js`.
 - **Particle effect:** add a preset with `define()` in `src/fx/VFX.js` (texture, render mode, behaviors), then
   a recipe method in `src/fx/Effects.js`. Gameplay code only ever calls Effects recipes.

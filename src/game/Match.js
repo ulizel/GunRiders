@@ -1,6 +1,6 @@
-// Game mode rules for "Proving Grounds": a free-for-all brawl. Every sentry drone rides for
-// itself (its own team), so drones fight each other as well as the human riders.
-// Tiers escalate with the kills human riders score.
+// Game mode rules: LAST RIDER STANDING, a free-for-all. Every sentry drone rides for itself
+// (its own team), so drones fight each other as well as you. Each rider has a few lives;
+// run out and you're eliminated. Outlast everyone to win.
 // The match deals in *players* (slots with a controller and a vehicle), not in
 // "the player" vs "enemies", so remote human riders can join as extra slots later.
 
@@ -17,25 +17,41 @@ const DRONE_PALETTES = [
   { body: 0x00c5b3, accent: 0x1b1d21, glow: 0x7ff5e8 }, // teal
 ].map((p) => ({ trim: 0x1b1d21, metal: 0xc9ced4, glass: 0x0f141b, ...p }));
 
-const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+export const RULES = {
+  playerLives: 3,
+  droneLives: 2,
+  respawnDelay: 3,
+  endDelay: 2.2,     // seconds between the deciding wreck and the results screen
+  droneSkill: 0.5,
+  droneHealth: 0.6,
+  droneDamage: 0.5,
+};
 
 export class Match {
-  constructor(game) {
+  /** lives: null = unlimited (title-screen demo); otherwise Last Rider Standing rules. */
+  constructor(game, { lives = true } = {}) {
     this.game = game;
-    this.players = [];      // { id, name, team, controller, vehicle, kills, deaths, respawn, human }
-    this.tier = 0;
-    this.droneKills = 0;
+    this.players = [];      // { id, name, team, controller, vehicle, kills, deaths, lives, out, place, human }
+    this.limited = lives;
     this.time = 0;
     this.nextDroneId = 1;
+    this.over = false;
+    this.endTimer = 0;
+    this.result = null;
+    this.stats = { damage: 0, kills: 0 };
+    this.unsub = game.events.on('damage', ({ vehicle, amount, source }) => {
+      if (source?.isLocal && vehicle !== source) this.stats.damage += amount;
+    });
   }
 
-  get tierName() { return TIER_NAMES[Math.min(this.tier, TIER_NAMES.length - 1)]; }
+  get rivalsLeft() { return this.players.filter((p) => !p.human && !p.out).length; }
+  get rivalsTotal() { return this.players.filter((p) => !p.human).length; }
 
   /** Add a rider slot. `controller` decides who drives (local input, bot, future remote peer). */
-  addPlayer({ name, team, vehicleId, controller, human = false, palette, healthMult, damageMult }) {
+  addPlayer({ name, team, vehicleId, controller, human = false, palette, healthMult, damageMult, lives }) {
     const game = this.game;
     const vehicle = new Vehicle(VEHICLES[vehicleId], game, { name, team, isPlayer: human, controller, palette, healthMult, damageMult });
-    const p = { id: vehicle.id, name, team, controller, vehicle, kills: 0, deaths: 0, respawn: 0, human };
+    const p = { id: vehicle.id, name, team, controller, vehicle, kills: 0, deaths: 0, respawn: 0, human, lives: this.limited ? lives : Infinity, out: false, place: 0 };
     vehicle.player = p;
     this.players.push(p);
     game.vehicles.push(vehicle);
@@ -43,34 +59,37 @@ export class Match {
     return p;
   }
 
-  removePlayer(p) {
-    this.players.splice(this.players.indexOf(p), 1);
-    this.game.vehicles.splice(this.game.vehicles.indexOf(p.vehicle), 1);
+  /** Take an eliminated rider's wreck off the field (they stay in the standings). */
+  clearWreck(p) {
+    p.gone = true;
+    const i = this.game.vehicles.indexOf(p.vehicle);
+    if (i >= 0) this.game.vehicles.splice(i, 1);
     p.vehicle.dispose();
   }
 
+  removePlayer(p) {
+    this.players.splice(this.players.indexOf(p), 1);
+    const i = this.game.vehicles.indexOf(p.vehicle);
+    if (i >= 0) { this.game.vehicles.splice(i, 1); p.vehicle.dispose(); }
+  }
+
   start(localController, vehicleId) {
-    this.local = this.addPlayer({ name: 'YOU', team: 0, vehicleId, controller: localController, human: true });
-    for (let i = 0; i < this.droneCount(); i++) this.addDrone();
+    this.local = this.addPlayer({ name: 'YOU', team: 0, vehicleId, controller: localController, human: true, lives: RULES.playerLives });
+    const n = this.game.arena.def.drones || 3;
+    for (let i = 0; i < n; i++) this.addDrone();
   }
 
-  droneCount() {
-    const base = this.game.arena.def.drones || 3;
-    return Math.min(base + 3, base + Math.floor(this.tier / 2));
-  }
-
-  addDrone() {
-    const tier = this.tier;
-    const skill = Math.min(0.95, 0.35 + tier * 0.09);
+  addDrone(opts = {}) {
     const n = this.nextDroneId++;
     return this.addPlayer({
       name: `SENTRY ${String(n).padStart(2, '0')}`,
       team: 100 + n, // unique team: free-for-all
       vehicleId: 'emberjack',
-      controller: new BotController(skill),
+      controller: new BotController(opts.skill ?? RULES.droneSkill),
       palette: DRONE_PALETTES[n % DRONE_PALETTES.length],
-      healthMult: 0.5 + tier * 0.07,
-      damageMult: 0.4 + tier * 0.07,
+      healthMult: RULES.droneHealth,
+      damageMult: RULES.droneDamage,
+      lives: RULES.droneLives,
     });
   }
 
@@ -95,38 +114,48 @@ export class Match {
   onWreck(victim, killer) {
     const vp = victim.player, kp = killer?.player;
     vp.deaths++;
-    vp.respawn = vp.human ? 3.2 : 4;
-    if (kp && kp !== vp) kp.kills++;
-    if (!vp.human && kp?.human) {
-      this.droneKills++;
-      if (this.droneKills % 5 === 0) {
-        this.tier++;
-        this.game.events.emit('tier', { tier: this.tier, name: this.tierName });
-      }
-    }
+    vp.lives--;
+    vp.respawn = RULES.respawnDelay;
+    if (kp && kp !== vp) { kp.kills++; if (kp.human) this.stats.kills++; }
     this.game.events.emit('wreck', { victim, killer });
+    if (vp.lives <= 0 && this.limited) {
+      vp.out = true;
+      vp.place = this.players.filter((p) => !p.out).length + 1;
+      this.game.events.emit('eliminated', { player: vp, killer });
+      this.checkEnd();
+    }
+  }
+
+  checkEnd() {
+    if (this.over) return;
+    const me = this.local;
+    if (me?.out) this.finish(false, me.place);
+    else if (this.rivalsLeft === 0) this.finish(true, 1);
+  }
+
+  finish(win, place) {
+    this.over = true;
+    this.endTimer = RULES.endDelay;
+    this.result = { win, place, riders: this.players.length, time: this.time, kills: this.stats.kills, damage: Math.round(this.stats.damage) };
   }
 
   update(dt) {
-    this.time += dt;
-    for (const p of [...this.players]) {
-      if (p.vehicle.alive) continue;
+    if (!this.over) this.time += dt;
+    for (const p of this.players) {
+      if (p.vehicle.alive || p.gone) continue;
       p.respawn -= dt;
-      if (p.respawn <= 0) {
-        if (p.human) this.spawn(p);
-        else {
-          // Drones come back as fresh units at the current tier
-          this.removePlayer(p);
-          this.addDrone();
-        }
-      }
+      if (p.respawn > 0) continue;
+      if (!p.out) this.spawn(p);
+      else if (!p.human) this.clearWreck(p); // eliminated: the wreck leaves, the rider stays on the roster
     }
-    // Top up drone count when the tier rises
-    const drones = this.players.filter((p) => !p.human).length;
-    for (let i = drones; i < this.droneCount(); i++) this.addDrone();
+    if (this.over && this.endTimer > 0) {
+      this.endTimer -= dt;
+      if (this.endTimer <= 0) this.game.events.emit('match:end', this.result);
+    }
   }
 
   clear() {
+    this.unsub?.();
     for (const p of [...this.players]) this.removePlayer(p);
   }
 }

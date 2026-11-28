@@ -25,6 +25,7 @@ import { Hazards } from '../world/Hazards.js';
 import { Pickups } from '../world/Pickups.js';
 import { Projectiles } from '../weapons/Projectiles.js';
 import { resolveStatic, resolvePair } from '../physics/contacts.js';
+import { emptyControls } from '../entities/Vehicle.js';
 import { LocalController } from '../controllers/LocalController.js';
 import { BotController } from '../controllers/BotController.js';
 import { Match } from './Match.js';
@@ -123,6 +124,13 @@ export class Game {
       else if (this.state === 'paused') this.resume();
     });
     ev.on('input:mode', (m) => this.hud.setInputMode(m));
+    ev.on('match:end', (r) => {
+      if (this.state !== 'playing') return;
+      this.state = 'results';
+      this.audio.play(r.win ? 'win' : 'lose');
+      this.hud.hide();
+      this.menu.showResults(r);
+    });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
   }
 
@@ -131,14 +139,10 @@ export class Game {
   /** Title-screen demo: drones brawl while the camera orbits. */
   startAttract() {
     this.match.clear();
-    this.match = new Match(this);
-    this.match.tier = 2;
+    this.match = new Match(this, { lives: false });
     for (let i = 0; i < 4; i++) {
       this.match.addPlayer({ name: `DEMO ${i}`, team: 10 + i, vehicleId: 'emberjack', controller: new BotController(0.6), palette: i === 0 ? undefined : [{ body: 0x2979ff, accent: 0xf2efe8 }, { body: 0x8dd936, accent: 0x1b1d21 }, { body: 0x9754e8, accent: 0xf2efe8 }][i - 1] });
     }
-    this.match.update = () => { // demo riders simply respawn in place
-      for (const p of this.match.players) if (!p.vehicle.alive && (p.respawn -= TICK) <= 0) this.match.spawn(p);
-    };
     this.state = 'menu';
     this.audio.sfxVolume = 0.25;
   }
@@ -272,7 +276,7 @@ export class Game {
     const vs = this.vehicles;
     for (const v of vs) {
       v.savePrev();
-      if (this.frozen) Object.assign(v.controls, { throttle: 0, steer: 0, fire: false, special: false, rocket: false, boost: false, handbrake: true });
+      if (this.frozen) Object.assign(v.controls, emptyControls(), { handbrake: true });
       else if (v.alive && v.controller) v.controller.update(dt, v, this);
     }
     const h = this.arena.half - 1;
@@ -344,7 +348,7 @@ export class Game {
     this.weather.update(vdt, this.effects.focus.x, this.effects.focus.z, this.effects.density);
     this.effects.update(vdt);
     this.gfx.followShadow(this.effects.focus.x, this.effects.focus.z);
-    if (this.state !== 'menu') this.hud.update(dt);
+    if (this.state === 'playing' || this.state === 'countdown' || this.state === 'paused') this.hud.update(dt);
     this.gfx.render(dt);
   }
 }

@@ -21,7 +21,8 @@ export class BotController {
 
   update(dt, v, game) {
     const c = v.controls, b = v.body;
-    c.fire = c.special = c.rocket = c.boost = c.handbrake = false;
+    c.fire = c.special = c.weapon = c.cycle = c.boost = c.handbrake = false;
+    c.freeze = c.shield = c.jump = c.mine = false;
 
     // --- Target selection ---
     this.retarget -= dt;
@@ -42,9 +43,13 @@ export class BotController {
     const hp = v.health / v.maxHealth;
     let gx, gz, attacking = false;
     const repair = hp < 0.35 ? game.pickups.nearest('repair', b.x, b.z) : null;
+    // Unarmed bots detour for a nearby weapon pickup
+    const arms = !repair && v.arsenal.total === 0 ? game.pickups.nearest(['seekers', 'power', 'ricochet'], b.x, b.z) : null;
     const t = this.target;
     if (repair && Math.hypot(repair.x - b.x, repair.z - b.z) < 60) {
       gx = repair.x; gz = repair.z;
+    } else if (arms && Math.hypot(arms.x - b.x, arms.z - b.z) < 30) {
+      gx = arms.x; gz = arms.z;
     } else if (t) {
       const tb = t.body;
       const dist = Math.hypot(tb.x - b.x, tb.z - b.z);
@@ -96,7 +101,10 @@ export class BotController {
     const diff = wrapAngle(desired - b.h);
     c.steer = clamp(-diff * 2.2, -1, 1);
     c.throttle = Math.abs(diff) > 1.8 ? 0.45 : 1;
-    if (Math.abs(diff) > 1.1 && b.vF > 16 && this.skill > 0.3) c.handbrake = true;
+    if (Math.abs(diff) > 1.0 && b.vF > 12 && this.skill > 0.3) c.handbrake = true;
+
+    // --- Defensive energy: shield when under fire and hurt ---
+    if (game.time - v.lastAttackTime < 0.4 && hp < 0.6 && v.energy.can('shield') && Math.random() < 0.08 * this.skill) c.shield = true;
 
     // --- Unstick ---
     if (this.reverse > 0) {
@@ -106,7 +114,10 @@ export class BotController {
       c.handbrake = false;
     } else {
       if (c.throttle > 0 && b.speed < 2 && b.grounded) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
-      if (this.stuck > 0.9) { this.stuck = 0; this.reverse = 0.9 + Math.random() * 0.5; this.reverseSteer = Math.random() < 0.5 ? -1 : 1; }
+      if (this.stuck > 0.9) {
+        this.stuck = 0; this.reverse = 0.9 + Math.random() * 0.5; this.reverseSteer = Math.random() < 0.5 ? -1 : 1;
+        if (v.energy.can('jump') && Math.random() < 0.3) c.jump = true; // sometimes hop out instead
+      }
     }
 
     this.goalX = gx; this.goalZ = gz;
@@ -122,7 +133,14 @@ export class BotController {
       this.fireHold -= dt;
       c.fire = this.fireHold > 0 && !v.primary.overheated && v.primary.heat < 0.85;
       if (ang < 0.5 && dist > 12 && dist < 42 && Math.random() < dt * (0.6 + this.skill)) c.special = true;
-      if (v.rockets.ammo > 0 && los && ang < 0.8 && dist < 55 && Math.random() < dt * 0.8) c.rocket = true;
+      // Pickup weapons: seekers lock widely, straight shots need a tighter angle
+      const wpn = v.arsenal.selected, armed = v.arsenal.ammo[wpn] > 0;
+      const need = wpn === 'seekers' ? 0.8 : 0.2;
+      if (armed && los && ang < need && dist < 55 && Math.random() < dt * 1.2) c.weapon = true;
+      // Energy moves
+      const en = v.energy;
+      if (los && ang < 0.25 && dist < 35 && en.can('freeze') && Math.random() < dt * 1.5 * this.skill) c.freeze = true;
+      if (ang > 2.4 && dist < 14 && en.can('mine') && Math.random() < dt * 1.5) c.mine = true;
       if (ang < 0.25 && dist > 30 && b.boostMeter > 0.5 && this.skill > 0.4) c.boost = true;
     }
   }

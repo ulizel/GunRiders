@@ -1,9 +1,10 @@
 // Unified input: keyboard, gamepad and touch all resolve to the same control intent:
-//   { throttle, steer, handbrake, boost, fire, special, rocket }
+//   { throttle, steer, handbrake, boost, fire, special, weapon, cycle, freeze, shield, jump, mine }
 // Touch uses "point to steer": the stick gives a world direction and the car turns toward it.
 
 import { clamp, wrapAngle } from '../util/math.js';
 import { TouchControls } from '../ui/TouchControls.js';
+import { emptyControls } from '../entities/Vehicle.js';
 
 const KEYS = {
   up: ['KeyW', 'ArrowUp'],
@@ -14,7 +15,12 @@ const KEYS = {
   boost: ['ShiftLeft', 'ShiftRight'],
   fire: ['KeyJ', 'KeyZ'],
   special: ['KeyK', 'KeyX'],
-  rocket: ['KeyL', 'KeyC', 'KeyQ'],
+  weapon: ['KeyL', 'KeyC', 'KeyQ'],
+  cycle: ['KeyE', 'Tab'],
+  freeze: ['Digit1', 'Numpad1'],
+  shield: ['Digit2', 'Numpad2'],
+  jump: ['Digit3', 'Numpad3'],
+  mine: ['Digit4', 'Numpad4'],
 };
 
 export class Input {
@@ -24,7 +30,7 @@ export class Input {
     this.mouse = { left: false, right: false };
     this.mode = 'keyboard'; // 'keyboard' | 'touch' | 'gamepad'
     this.touch = new TouchControls(root, () => this.setMode('touch'));
-    this.controls = { throttle: 0, steer: 0, handbrake: false, boost: false, fire: false, special: false, rocket: false };
+    this.controls = emptyControls();
 
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -32,7 +38,7 @@ export class Input {
       this.setMode('keyboard');
       if (e.code === 'Escape' || e.code === 'KeyP') events.emit('input:pause');
       if (e.code === 'Enter') events.emit('input:confirm');
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => { this.down.clear(); this.mouse.left = this.mouse.right = false; });
@@ -75,7 +81,9 @@ export class Input {
         boost: b(2),
         fire: b(5) || b(1),
         special: b(4),
-        rocket: b(3),
+        weapon: b(3),
+        cycle: b(11) || b(8),
+        freeze: b(12), shield: b(15), mine: b(13), jump: b(14),
       };
     }
     return null;
@@ -88,11 +96,13 @@ export class Input {
     if (this.mode === 'touch') {
       const t = this.touch.state;
       c.throttle = 0; c.steer = 0;
+      this.lastDiff = 0;
       if (t.stickActive && t.stickMag > 0.12) {
         // Screen up is world -Z. Desired heading from the stick direction.
         const dx = t.stickX, dz = -t.stickY;
         const desired = Math.atan2(dx, dz);
         const diff = wrapAngle(desired - body.h);
+        this.lastDiff = diff;
         const speed = body.vF;
         if (Math.abs(diff) > 2.2 && speed < 4) {
           // Pointing behind us while slow: back up and swing around
@@ -103,11 +113,15 @@ export class Input {
           c.steer = clamp(-diff * 2.4, -1, 1);
         }
       }
-      c.handbrake = t.drift;
+      // Auto-drift: a sharp stick turn at speed commits to a slide, so touch players
+      // get the fast combat turn without reaching for the DRIFT button.
+      c.handbrake = t.drift || (t.stickActive && t.stickMag > 0.5 && Math.abs(this.lastDiff || 0) > 1.35 && body.speed > 10);
       c.boost = t.boost;
       c.fire = t.fire;
       c.special = t.special;
-      c.rocket = t.rocket;
+      c.weapon = t.weapon;
+      c.cycle = t.cycle;
+      c.freeze = t.freeze; c.shield = t.shield; c.jump = t.jump; c.mine = t.mine;
     } else if (this.mode === 'gamepad' && pad) {
       Object.assign(c, pad);
     } else {
@@ -117,7 +131,9 @@ export class Input {
       c.boost = this.key('boost');
       c.fire = this.key('fire') || this.mouse.left;
       c.special = this.key('special') || this.mouse.right;
-      c.rocket = this.key('rocket');
+      c.weapon = this.key('weapon');
+      c.cycle = this.key('cycle');
+      c.freeze = this.key('freeze'); c.shield = this.key('shield'); c.jump = this.key('jump'); c.mine = this.key('mine');
     }
     return c;
   }

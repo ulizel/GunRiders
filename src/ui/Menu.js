@@ -1,9 +1,9 @@
 // Title, pause and settings screens.
 
-import { WORLD } from '../story/lore.js';
 import { VEHICLES, PLAYABLE } from '../vehicles/index.js';
 import { WEAPONS } from '../weapons/index.js';
 import { ARENAS, ARENA_ORDER } from '../arenas/index.js';
+import { RULES } from '../game/Match.js';
 
 const statBar = (label, n) => `<div class="stat"><span>${label}</span><i>${'<b></b>'.repeat(n)}${'<u></u>'.repeat(5 - n)}</i></div>`;
 
@@ -17,6 +17,7 @@ export class Menu {
     this.el = el;
     game.events.on('input:confirm', () => {
       if (this.screen === 'title') this.start();
+      else if (this.screen === 'results') { this.hide(); game.startMatch(this.vehicleId); }
     });
     this.showTitle();
   }
@@ -37,28 +38,21 @@ export class Menu {
     this.el.innerHTML = `
       <div class="title-wrap">
         <header>
-          <div class="kicker">${WORLD.circuit} · SEASON IX</div>
           <h1 class="logo">GUN<span>RIDERS</span></h1>
-          <p class="tagline">${WORLD.tagline}</p>
+          <p class="tagline">LAST RIDER STANDING · ${RULES.playerLives} LIVES</p>
         </header>
-        <p class="intro">${WORLD.intro}</p>
         <div class="cards">
           <section class="card rider">
             <div class="card-k">RIDER</div>
             <h2>${v.name}</h2>
-            <div class="driver">${v.driver.name} <em>"${v.driver.alias}"</em> · ${v.driver.from}</div>
-            <p>${v.driver.bio}</p>
+            <div class="driver">${v.driver.name} <em>"${v.driver.alias}"</em></div>
             <div class="stats">${statBar('SPEED', v.stats.speed)}${statBar('ARMOR', v.stats.armor)}${statBar('HANDLING', v.stats.handling)}${statBar('FIREPOWER', v.stats.firepower)}</div>
-            <div class="sig"><small>SIGNATURE</small><b>${special.name}</b><span>${special.description}</span></div>
+            <div class="sig"><small>SIGNATURE</small><b>${special.name}</b></div>
           </section>
           <section class="card arena">
             <div class="card-k">ARENA</div>
             <div class="moods arenas">${ARENA_ORDER.map((id) =>
               `<button class="chip ${id === this.game.arenaId ? 'on' : ''}" data-arena="${id}">${ARENAS[id].name.replace('CINDERHALT ', '')}</button>`).join('')}</div>
-            <h2>${a.name}</h2>
-            <div class="driver">${a.location}</div>
-            <p>${a.lore}</p>
-            <p class="hz">⚠ ${a.hazardsText}</p>
             <div class="moods"><small>CONDITIONS</small>${Object.entries(a.moods).map(([id, m]) =>
               `<button class="chip ${id === this.game.moodId ? 'on' : ''}" data-mood="${id}">${m.label}</button>`).join('')}</div>
           </section>
@@ -80,6 +74,27 @@ export class Menu {
       this.el.querySelectorAll('[data-mood]').forEach((x) => x.classList.toggle('on', x === b));
     }));
     this.wire({ start: () => this.start(), settings: () => this.showSettings('title'), controls: () => this.showControls('title') });
+  }
+
+  /** End-of-match card: verdict, placing, a few numbers, rematch. */
+  showResults(r) {
+    this.screen = 'results';
+    const t = Math.floor(r.time);
+    const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+    this.el.className = 'menu show pause results';
+    this.el.innerHTML = `
+      <div class="panel">
+        <h2 class="verdict ${r.win ? 'win' : 'lose'}">${r.win ? 'VICTORY' : 'WRECKED OUT'}</h2>
+        <div class="place">${ord(r.place)} OF ${r.riders}</div>
+        <div class="rstats">
+          <div><small>WRECKS</small><b>${r.kills}</b></div>
+          <div><small>DAMAGE</small><b>${r.damage}</b></div>
+          <div><small>TIME</small><b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></div>
+        </div>
+        <button class="btn primary" data-a="again">RIDE AGAIN</button>
+        <button class="btn ghost" data-a="title">TITLE</button>
+      </div>`;
+    this.wire({ again: () => { this.hide(); this.game.startMatch(this.vehicleId); }, title: () => this.game.quitToTitle() });
   }
 
   showPause() {
@@ -133,10 +148,12 @@ export class Menu {
           <tr><td>Boost</td><td>Shift</td><td>X</td><td>BOOST</td></tr>
           <tr><td>Autocannon</td><td>J / Left click</td><td>RB / B</td><td>FIRE (hold)</td></tr>
           <tr><td>Ember Mortar</td><td>K / Right click</td><td>LB</td><td>MORTAR</td></tr>
-          <tr><td>Seekers</td><td>L / Q</td><td>Y</td><td>SEEK</td></tr>
+          <tr><td>Pickup weapon</td><td>L / Q</td><td>Y</td><td>WEAPON</td></tr>
+          <tr><td>Cycle weapon</td><td>E</td><td>R3 / Select</td><td>⟳</td></tr>
+          <tr><td>Freeze · Shield · Jump · Mine</td><td>1 · 2 · 3 · 4</td><td>D-pad ↑ → ← ↓</td><td>ENERGY</td></tr>
           <tr><td>Pause</td><td>Esc / P</td><td>Start</td><td>II</td></tr>
         </table>
-        <p class="tip">Drifting refills boost. Shots bend toward targets in front of you. The mortar arcs over walls.</p>
+        <p class="tip">Drifting refills boost. Energy refills over time.</p>
         <button class="btn" data-a="back">BACK</button>
       </div>`;
     this.wire({ back: () => (back === 'title' ? this.showTitle() : this.showPause()) });

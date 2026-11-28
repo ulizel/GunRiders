@@ -34,6 +34,7 @@ export class VehicleBody {
     this.airTime = 0;
     this.landImpact = 0;    // set on the frame we land (downward speed)
     this.driftTime = 0;
+    this.pivoting = false;
     this.blocked = false;
   }
 
@@ -80,7 +81,9 @@ export class VehicleBody {
       } else {
         this.boostMeter = Math.min(1, this.boostMeter + dt * p.boostRegen);
       }
-      const thr = this.boosting ? 1 : c.throttle;
+      // Handbrake turns trade straight-line pull for rotation: less throttle while sliding or pivoting
+      let thr = this.boosting ? 1 : c.throttle;
+      if (c.handbrake && thr > 0) thr *= this.drifting ? p.driftThrottle : p.pivotThrottle;
 
       // --- Longitudinal ---
       if (thr > 0) {
@@ -99,8 +102,14 @@ export class VehicleBody {
       if (c.handbrake && speed > p.driftMinSpeed && Math.abs(c.steer) > 0.15) this.drifting = true;
       const slip = Math.atan2(vL, Math.max(Math.abs(vF), 0.5));
       this.slip = slip;
+      const wasDrifting = this.drifting;
       if (this.drifting && !c.handbrake && Math.abs(slip) < 0.12) this.drifting = false;
       if (speed < p.driftMinSpeed * 0.6) this.drifting = false;
+      // Low-speed handbrake + steer: pivot nearly on the spot (combat about-face)
+      const pivoting = c.handbrake && !this.drifting && Math.abs(c.steer) > 0.15 && (speed > 0.8 || c.throttle > 0);
+      this.pivoting = pivoting;
+      // Coming out of a committed slide gives a small kick of speed: drift -> exit -> attack
+      if (wasDrifting && !this.drifting && this.driftTime > 0.35) vF += Math.sign(vF || 1) * p.driftExitKick * Math.min(1, this.driftTime / 1.2);
 
       // --- Lateral grip ---
       const grip = this.drifting ? (c.handbrake ? p.driftGrip : p.driftGrip * 1.8) : p.grip;
@@ -110,7 +119,8 @@ export class VehicleBody {
 
       // --- Steering ---
       const sp = Math.abs(vF);
-      const steerFactor = clamp(sp / p.steerFullSpeed, 0, 1) * (1 - p.highSpeedSteerLoss * clamp(sp / p.topSpeed, 0, 1));
+      let steerFactor = clamp(sp / p.steerFullSpeed, 0, 1) * (1 - p.highSpeedSteerLoss * clamp(sp / p.topSpeed, 0, 1));
+      if (pivoting) steerFactor = Math.max(steerFactor, 0.9) * p.pivotSteerMult;
       const dir = vF >= -0.5 ? 1 : -1;
       let targetW = -c.steer * p.steerRate * steerFactor * dir;
       if (this.drifting) {
@@ -119,7 +129,8 @@ export class VehicleBody {
         // counter-steer stays at full strength so the player can always catch the car.
         if (targetW * slip < 0) targetW *= 1 - clamp((Math.abs(slip) - p.driftMaxSlip * 0.6) / (p.driftMaxSlip * 0.4), 0, 0.92);
       }
-      const response = this.stun > 0 ? p.steerResponse * 0.15 : p.steerResponse;
+      const sharp = this.drifting || pivoting ? p.driftResponseMult : 1; // snappier rotation when sliding
+      const response = this.stun > 0 ? p.steerResponse * 0.15 : p.steerResponse * sharp;
       this.w = damp(this.w, targetW, response, dt);
 
       // Drifting with real slip angle feeds the boost meter: reward style.

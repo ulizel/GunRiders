@@ -5,7 +5,8 @@ export class TouchControls {
   constructor(root, onUse) {
     this.onUse = onUse;
     this.onPause = null;
-    this.state = { stickActive: false, stickX: 0, stickY: 0, stickMag: 0, fire: false, special: false, rocket: false, boost: false, drift: false };
+    this.state = { stickActive: false, stickX: 0, stickY: 0, stickMag: 0, fire: false, special: false, weapon: false, cycle: false, boost: false, drift: false,
+      freeze: false, shield: false, jump: false, mine: false };
     const el = document.createElement('div');
     el.className = 'touch';
     el.innerHTML = `
@@ -13,7 +14,15 @@ export class TouchControls {
       <div class="tbtns">
         <button class="tbtn fire" data-b="fire"><span>FIRE</span></button>
         <button class="tbtn special" data-b="special"><i class="cd"></i><span>MORTAR</span></button>
-        <button class="tbtn rocket" data-b="rocket"><span>SEEK</span><b class="ammo">0</b></button>
+        <button class="tbtn rocket" data-b="weapon"><span class="wname">—</span><b class="ammo">0</b></button>
+        <button class="tbtn cycle" data-b="cycle"><span>⟳</span></button>
+        <button class="tbtn energy" data-e="toggle"><i class="meter"></i><span>ENERGY</span></button>
+        <div class="epick">
+          <button class="ebtn" data-e="freeze">FREEZE</button>
+          <button class="ebtn" data-e="shield">SHIELD</button>
+          <button class="ebtn" data-e="jump">JUMP</button>
+          <button class="ebtn" data-e="mine">MINE</button>
+        </div>
         <button class="tbtn boost" data-b="boost"><i class="meter"></i><span>BOOST</span></button>
         <button class="tbtn drift" data-b="drift"><span>DRIFT</span></button>
       </div>
@@ -23,10 +32,15 @@ export class TouchControls {
     this.base = el.querySelector('.stick-base');
     this.knob = el.querySelector('.stick-knob');
     this.buttons = {};
-    el.querySelectorAll('.tbtn').forEach((b) => (this.buttons[b.dataset.b] = b));
+    el.querySelectorAll('.tbtn[data-b]').forEach((b) => (this.buttons[b.dataset.b] = b));
     this.specialCd = el.querySelector('.special .cd');
     this.boostMeter = el.querySelector('.boost .meter');
     this.ammo = el.querySelector('.rocket .ammo');
+    this.wname = el.querySelector('.rocket .wname');
+    this.energyMeter = el.querySelector('.energy .meter');
+    this.picker = el.querySelector('.epick');
+    this.ebtns = {};
+    el.querySelectorAll('.ebtn').forEach((b) => (this.ebtns[b.dataset.e] = b));
     this.stickId = null;
 
     const zone = el.querySelector('.stick-zone');
@@ -67,6 +81,19 @@ export class TouchControls {
       b.addEventListener('pointercancel', set(false));
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     }
+    // ENERGY opens a 4-way picker; tapping a move fires it as a short press and closes the picker
+    el.querySelector('.energy').addEventListener('pointerdown', (e) => {
+      e.preventDefault(); this.onUse();
+      this.picker.classList.toggle('open');
+    });
+    for (const [id, b] of Object.entries(this.ebtns)) {
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); this.onUse();
+        this.state[id] = true;
+        setTimeout(() => { this.state[id] = false; }, 120);
+        this.picker.classList.remove('open');
+      });
+    }
     el.querySelector('.tpause').addEventListener('pointerdown', (e) => { e.preventDefault(); this.onPause?.(); });
     // Any touch on the page also flips the UI into touch mode.
     addEventListener('touchstart', () => this.onUse(), { passive: true });
@@ -92,18 +119,22 @@ export class TouchControls {
     this.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
 
-  /** Reflect weapon state on buttons (called by HUD). */
-  sync(specialReady, boost, ammo) {
+  /** Reflect weapon/energy state on buttons (called by HUD). */
+  sync(specialReady, boost, ammo, weaponName, energy, affordable) {
     this.specialCd.style.transform = `scaleY(${1 - specialReady})`;
     this.buttons.special.classList.toggle('ready', specialReady >= 1);
     this.boostMeter.style.transform = `scaleY(${boost})`;
+    this.energyMeter.style.transform = `scaleY(${energy})`;
     if (this.ammoVal !== ammo) { this.ammo.textContent = ammo; this.ammoVal = ammo; }
-    this.buttons.rocket.classList.toggle('empty', ammo === 0);
+    if (this.wnameVal !== weaponName) { this.wname.textContent = weaponName; this.wnameVal = weaponName; }
+    this.buttons.weapon.classList.toggle('empty', ammo === 0);
+    for (const id in this.ebtns) this.ebtns[id].classList.toggle('off', !affordable[id]);
   }
 
   setVisible(v) { this.el.classList.toggle('show', v); }
 
   reset() {
     for (const [name, b] of Object.entries(this.buttons)) { this.state[name] = false; b.classList.remove('on'); }
+    this.picker.classList.remove('open');
   }
 }

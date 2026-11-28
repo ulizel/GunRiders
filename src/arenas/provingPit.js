@@ -95,9 +95,9 @@ export default {
 
   pickups: [
     { type: 'repair', x: -50, z: 0 }, { type: 'repair', x: 50, z: 0 },
-    { type: 'seekers', x: -22, z: -22 }, { type: 'seekers', x: 22, z: 22 },
+    { type: 'seekers', x: -22, z: -22 }, { type: 'ricochet', x: 22, z: 22 },
     { type: 'cell', x: 22, z: -22 }, { type: 'cell', x: -22, z: 22 },
-    { type: 'seekers', x: 0, z: 0 + 32 }, { type: 'repair', x: 0, z: -32 },
+    { type: 'power', x: 0, z: 32 }, { type: 'repair', x: 0, z: -32 },
   ],
 
   spawns: [

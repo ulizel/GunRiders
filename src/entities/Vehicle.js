@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { VehicleBody } from '../physics/VehicleBody.js';
 import { WEAPONS } from '../weapons/index.js';
+import { Arsenal } from '../weapons/Arsenal.js';
+import { EnergyMoves } from '../weapons/EnergyMoves.js';
 import { makeHeadlightCone } from '../fx/Lightmaps.js';
 import { applyRim } from './rimLight.js';
 import { clamp, damp, wrapAngle } from '../util/math.js';
@@ -11,7 +13,11 @@ import { clamp, damp, wrapAngle } from '../util/math.js';
 const CHARRED = new THREE.MeshStandardMaterial({ color: 0x1b1715, roughness: 0.95, metalness: 0.1, flatShading: true });
 const _v = { x: 0, y: 0, z: 0 };
 
-export const emptyControls = () => ({ throttle: 0, steer: 0, handbrake: false, boost: false, fire: false, special: false, rocket: false });
+// Control intent shared by every controller (local input, AI, future remote peers).
+export const emptyControls = () => ({
+  throttle: 0, steer: 0, handbrake: false, boost: false, fire: false, special: false,
+  weapon: false, cycle: false, freeze: false, shield: false, jump: false, mine: false,
+});
 
 let nextId = 1;
 
@@ -44,7 +50,11 @@ export class Vehicle {
 
     this.primary = new WEAPONS[def.weapons.primary](this);
     this.special = new WEAPONS[def.weapons.special](this);
-    this.rockets = new WEAPONS.seekers(this);
+    this.arsenal = new Arsenal(this);
+    this.energy = new EnergyMoves(this);
+    this.frozen = 0;   // seconds left frozen (no control)
+    this.shield = 0;   // seconds left shielded (no damage)
+    this.buildShieldBubble();
 
     this.health = this.maxHealth;
     this.alive = true;
@@ -60,6 +70,23 @@ export class Vehicle {
     this.wasBoosting = false;
     this.landed = 0;
     this.prev = { x: 0, y: 0, z: 0, h: 0 };
+  }
+
+  buildShieldBubble() {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    mat.userData.glow = true;
+    this.bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 1), mat);
+    this.bubble.scale.set(1, 0.6, 1.3);
+    this.bubble.position.y = 0.9;
+    this.bubble.visible = false;
+    this.root.add(this.bubble);
+    this.shieldHit = 0;
+  }
+
+  /** Frozen by an energy bolt: no steering, throttle or weapons for `seconds`. */
+  freeze(seconds) {
+    if (this.shield > 0 || !this.alive) return;
+    this.frozen = Math.max(this.frozen, seconds);
   }
 
   /** True when this vehicle is controlled from this device (camera, HUD, full-volume audio). */
@@ -78,6 +105,9 @@ export class Vehicle {
     this.health = this.maxHealth;
     this.alive = true;
     this.invuln = 2;
+    this.frozen = 0; this.shield = 0;
+    this.energy.energy = this.energy.max;
+    for (const k in this.arsenal.ammo) this.arsenal.ammo[k] = 0;
     this.wreckTimer = 0;
     this.primary.heat = 0; this.primary.overheated = false;
     this.special.charge = 1;
@@ -91,6 +121,7 @@ export class Vehicle {
 
   applyDamage(amount, source) {
     if (!this.alive || this.invuln > 0) return 0;
+    if (this.shield > 0) { this.shieldHit = 1; return 0; }
     this.health -= amount;
     this.hitFlash = 1;
     if (source && source !== this) { this.lastAttacker = source; this.lastAttackTime = this.game.time; }
@@ -119,8 +150,9 @@ export class Vehicle {
 
   /** Physics integration for one fixed tick. */
   physicsStep(dt) {
-    const c = this.alive ? this.controls : emptyControls();
+    const c = this.alive && this.frozen <= 0 ? this.controls : emptyControls();
     if (!this.alive) c.handbrake = true;
+    if (this.frozen > 0) { const k = Math.exp(-1.6 * dt); this.body.vx *= k; this.body.vz *= k; this.body.w *= k; } // iced: slide to a stop
     this.body.step(dt, c, this.game.arena.heightAt);
   }
 
@@ -128,11 +160,15 @@ export class Vehicle {
   tick(dt) {
     const game = this.game, b = this.body;
     this.invuln = Math.max(0, this.invuln - dt);
+    this.frozen = Math.max(0, this.frozen - dt);
+    this.shield = Math.max(0, this.shield - dt);
     if (this.alive) {
       const c = this.controls;
       this.primary.update(dt, c.fire, game);
       this.special.update(dt, c.special, game);
-      this.rockets.update(dt, c.rocket, game);
+      const live = this.frozen > 0 ? emptyControls() : c;
+      this.arsenal.update(dt, live.weapon, live.cycle, game);
+      this.energy.update(dt, live, game);
       if (b.boosting && !this.wasBoosting) game.audio.play('boost', b, this.isLocal ? 1 : 0.4);
       this.wasBoosting = b.boosting;
     } else {
@@ -237,9 +273,16 @@ export class Vehicle {
     m.tailMaterial.emissiveIntensity = braking ? 4 : 1.2;
     m.glowMaterial.emissiveIntensity = 2.2 + (b.boosting ? 2.5 : 0) + (this.special.charge >= 1 ? Math.sin(this.game.time * 6) * 0.8 + 0.8 : 0);
     for (const mat of m.bodyMaterials) {
-      mat.emissive.setRGB(this.hitFlash * 0.9, this.hitFlash * 0.75, this.hitFlash * 0.6);
+      // hit flash (warm white) + frozen tint (icy blue)
+      const ice = this.frozen > 0 ? 0.35 + Math.sin(this.game.time * 20) * 0.05 : 0;
+      mat.emissive.setRGB(this.hitFlash * 0.9 + ice * 0.35, this.hitFlash * 0.75 + ice * 0.8, this.hitFlash * 0.6 + ice);
     }
     this.headlights.visible = this.alive && b.grounded && b.y < 0.1; // flat ground only: the beam is a ground decal
+    // Shield bubble: pulses, flares when it absorbs a hit
+    this.shieldHit = Math.max(0, this.shieldHit - dt * 4);
+    this.bubble.visible = this.shield > 0;
+    if (this.bubble.visible) this.bubble.material.opacity = 0.18 + Math.sin(this.game.time * 14) * 0.05 + this.shieldHit * 0.4 + (this.shield < 0.6 ? Math.sin(this.game.time * 40) * 0.1 : 0);
+    if (this.frozen > 0 && dt > 0 && Math.random() < 0.4) this.game.effects.iceSparkle(this.body.x, this.body.y + 1.2, this.body.z);
     // Spawn protection blink
     this.root.visible = this.invuln > 0 ? Math.floor(this.invuln * 12) % 2 === 0 : true;
   }
@@ -253,7 +296,8 @@ export class Vehicle {
     return {
       id: this.id, x: b.x, y: b.y, z: b.z, h: b.h, vx: b.vx, vy: b.vy, vz: b.vz, w: b.w,
       hp: this.health, alive: this.alive, boost: b.boostMeter, drift: b.drifting, boosting: b.boosting,
-      heat: this.primary.heat, charge: this.special.charge, ammo: this.rockets.ammo,
+      heat: this.primary.heat, charge: this.special.charge, ammo: { ...this.arsenal.ammo }, weapon: this.arsenal.selected,
+      energy: this.energy.energy, frozen: this.frozen, shield: this.shield,
     };
   }
 

@@ -34,11 +34,16 @@ export default {
     handbrakeDecel: 7,
     drag: 0.0012,
     grip: 9,
-    driftGrip: 1.6,
-    driftSpeedKeep: 0.45,
-    driftSteerMult: 1.45,
-    driftMinSpeed: 9,
-    driftMaxSlip: 0.85,   // radians (~50°)
+    driftGrip: 3.2,       // velocity carves around with the nose: tight arcs
+    driftSpeedKeep: 0.6,
+    driftSteerMult: 1.9,
+    driftMinSpeed: 8,
+    driftMaxSlip: 1.15,   // radians (~66°)
+    driftThrottle: 0.6,   // throttle share while sliding
+    driftResponseMult: 1.6,
+    driftExitKick: 5,     // m/s added when a committed drift ends
+    pivotThrottle: 0.25,
+    pivotSteerMult: 1.55,
     driftBoostGain: 0.32,
     steerRate: 2.7,
     steerFullSpeed: 7,

@@ -2,8 +2,13 @@
 
 import * as THREE from 'three';
 import { Minimap } from './Minimap.js';
+import { ARSENAL, ARSENAL_ORDER } from '../weapons/Arsenal.js';
+import { MOVES, MOVE_ORDER } from '../weapons/EnergyMoves.js';
+
+const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
 const _v = new THREE.Vector3();
+const _s = { x: 0, y: 0 };
 
 export class HUD {
   constructor(root, game) {
@@ -19,25 +24,31 @@ export class HUD {
         <div class="bar boost"><i></i></div>
       </div>
       <div class="score">
-        <div><small>WRECKS</small><b class="kills">0</b></div>
-        <div><small>TIER</small><b class="tier">I</b></div>
+        <div><small>LIVES</small><b class="lives"></b></div>
+        <div><small>RIVALS</small><b class="rivals">0</b></div>
         <div><small>TIME</small><b class="clock">0:00</b></div>
       </div>
+      <div class="labels"></div>
+      <div class="reticle"></div>
       <div class="feed"></div>
       <div class="weapons">
         <div class="wpn guns"><small>AUTOCANNON</small><div class="bar heat"><i></i></div></div>
         <div class="wpn mortar"><small>EMBER MORTAR</small><div class="bar charge"><i></i></div></div>
-        <div class="wpn seek"><small>SEEKERS</small><b class="ammo">0</b></div>
+        <div class="wpn seek"><small class="wname">WEAPON</small><b class="ammo">0</b>
+          <div class="inv">${ARSENAL_ORDER.map((id) => `<i data-w="${id}" style="--c:${hex(ARSENAL[id].color)}"></i>`).join('')}</div></div>
+        <div class="wpn energy"><small>ENERGY</small><div class="bar en"><i></i></div>
+          <div class="moves">${MOVE_ORDER.map((id) => `<span data-m="${id}"><b>${MOVES[id].key}</b>${MOVES[id].name}</span>`).join('')}</div></div>
       </div>
       <div class="center"><div class="big"></div><div class="sub"></div></div>
       <div class="toast"></div>
-      <div class="hint">WASD drive · SPACE drift · SHIFT boost · J / click fire · K / right-click mortar · L seekers · ESC pause</div>`;
+      <div class="hint">WASD drive · SPACE drift · SHIFT boost · J fire · K mortar · L weapon · E cycle · 1–4 energy</div>`;
     root.appendChild(el);
     this.el = el;
     const q = (s) => el.querySelector(s);
     this.$ = {
       rider: q('.rider'), car: q('.car'), hp: q('.hp i'), hpTrail: q('.hp em'), boost: q('.boost i'),
-      kills: q('.kills'), tier: q('.tier'), clock: q('.clock'), feed: q('.feed'),
+      lives: q('.lives'), rivals: q('.rivals'), clock: q('.clock'), feed: q('.feed'),
+      wname: q('.seek .wname'), labels: q('.labels'), reticle: q('.reticle'), en: q('.en i'),
       heat: q('.heat i'), heatBox: q('.guns'), charge: q('.charge i'), mortarBox: q('.mortar'), ammo: q('.seek .ammo'), seekBox: q('.seek'),
       big: q('.center .big'), sub: q('.center .sub'), toast: q('.toast'), vignette: q('.vignette'), markers: q('.markers'), hint: q('.hint'),
     };
@@ -59,12 +70,17 @@ export class HUD {
       }
     });
     ev.on('wreck', ({ victim, killer }) => {
-      const kn = killer ? killer.player?.name || killer.name : 'THE PIT';
+      const kn = killer ? killer.player?.name || killer.name : 'THE ARENA';
       this.feedLine(`<b class="${killer?.isLocal ? 'me' : ''}">${kn}</b> wrecked <b class="${victim.isLocal ? 'me' : ''}">${victim.player?.name}</b>`);
-      if (victim.isLocal) this.message('WRECKED', killer ? `by ${kn}` : 'the Pit claims another', 2.8, 'bad');
-      else if (killer?.isLocal) this.message('WRECKED!', `+1 · ${victim.player?.name}`, 1.2, 'small');
+      const lives = victim.player?.lives;
+      if (victim.isLocal && lives > 0) this.message('WRECKED', `${lives} ${lives === 1 ? 'life' : 'lives'} left`, 2.4, 'bad');
+      else if (killer?.isLocal && !victim.player?.out) this.message('WRECKED!', victim.player?.name, 1.1, 'small');
     });
-    ev.on('tier', ({ name }) => this.message(`TIER ${name}`, 'The Lamplighters send heavier sentries', 2.4, 'warn'));
+    ev.on('eliminated', ({ player }) => {
+      this.feedLine(`<b class="${player.human ? 'me' : ''}">${player.name}</b> is OUT`);
+      if (player.vehicle.isLocal) this.message('ELIMINATED', '', 2.2, 'bad');
+      else this.message(`${player.name} OUT`, `${this.game.match.rivalsLeft} left`, 1.4, 'small');
+    });
     ev.on('pickup', ({ vehicle, label }) => { if (vehicle.isLocal) this.toast(label); });
     ev.on('spawn', ({ player }) => { if (player.vehicle.isLocal && player.deaths > 0) this.message('BACK IN', '', 0.8); });
   }
@@ -138,19 +154,37 @@ export class HUD {
     this.set('oh', $.heatBox, v.primary.overheated, (x) => $.heatBox.classList.toggle('over', x));
     const ch = v.special.charge;
     this.set('ch', $.charge, Math.round(ch * 100), (x) => { $.charge.style.transform = `scaleX(${x / 100})`; $.mortarBox.classList.toggle('ready', x >= 100); });
-    this.set('ammo', $.ammo, v.rockets.ammo, (x) => { $.ammo.textContent = x; $.seekBox.classList.toggle('empty', x === 0); });
+    // Pickup weapon: selected name + ammo, inventory pips per weapon type
+    const ars = v.arsenal, sel = ars.selected, ammo = ars.ammo[sel];
+    this.set('wname', $.wname, ammo > 0 ? ARSENAL[sel].name : 'NO WEAPON', (x) => { $.wname.textContent = x; $.wname.style.color = ammo > 0 ? hex(ARSENAL[sel].color) : ''; });
+    this.set('ammo', $.ammo, ammo, (x) => { $.ammo.textContent = x; $.seekBox.classList.toggle('empty', x === 0); });
+    this.set('inv', null, ARSENAL_ORDER.map((id) => ars.ammo[id] + (id === sel ? '*' : '')).join(), () => {
+      for (const i of $.seekBox.querySelectorAll('.inv i')) {
+        const id = i.dataset.w; i.textContent = ars.ammo[id] || '';
+        i.className = `${ars.ammo[id] ? 'has' : ''} ${id === sel ? 'sel' : ''}`;
+      }
+    });
+    // Energy bar and which moves are affordable
+    const en = v.energy, enK = en.energy / en.max;
+    this.set('en', $.en, Math.round(enK * 100), (x) => ($.en.style.transform = `scaleX(${x / 100})`));
+    const afford = Object.fromEntries(MOVE_ORDER.map((id) => [id, en.can(id)]));
+    this.set('moves', null, MOVE_ORDER.map((id) => +afford[id]).join(), () => {
+      for (const sp of this.el.querySelectorAll('.moves span')) sp.classList.toggle('ok', afford[sp.dataset.m]);
+    });
     const me = g.match.local;
-    this.set('kills', $.kills, me ? me.kills : 0);
-    this.set('tier', $.tier, g.match.tierName);
+    this.set('lives', $.lives, me ? me.lives : 0, (x) => ($.lives.textContent = '●'.repeat(Math.max(0, x)) || '—'));
+    this.set('rivals', $.rivals, `${g.match.rivalsLeft}/${g.match.rivalsTotal}`);
     const t = Math.floor(g.match.time);
     this.set('clock', $.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-    if (g.input.mode === 'touch') g.input.touch.sync(ch, boost, v.rockets.ammo);
+    if (g.input.mode === 'touch') g.input.touch.sync(ch, boost, ammo, ammo > 0 ? ARSENAL[sel].name : '—', enK, afford);
 
     this.damageFlash = Math.max(0, this.damageFlash - dt * 2);
     const vig = Math.max(this.damageFlash, hp < 0.3 && v.alive ? 0.35 + Math.sin(g.time * 6) * 0.15 : 0);
     this.set('vig', $.vignette, Math.round(vig * 50), (x) => ($.vignette.style.opacity = x / 50));
 
     this.updateMarkers(dt);
+    this.updateReticle();
+    this.updateLabels();
     this.minimap.draw(g);
   }
 
@@ -188,5 +222,53 @@ export class HUD {
       m.bar.style.transform = `scaleX(${(v.health / v.maxHealth).toFixed(3)})`;
     }
     for (const [v, m] of this.markers) if (!seen.has(v)) { m.el.remove(); this.markers.delete(v); }
+  }
+
+  /** World point -> CSS pixels; returns false when behind the camera. */
+  toScreen(pos, dy, out) {
+    _v.copy(pos); _v.y += dy;
+    _v.project(this.game.gfx.camera);
+    out.x = (_v.x * 0.5 + 0.5) * this.game.gfx.width;
+    out.y = (-_v.y * 0.5 + 0.5) * this.game.gfx.height;
+    return _v.z < 1;
+  }
+
+  /** Lock-on reticle on whoever the selected pickup weapon would hit. */
+  updateReticle() {
+    const g = this.game, v = g.local, r = this.$.reticle;
+    const t = v.alive ? v.arsenal.lockTarget(g) : null;
+    if (!t) { if (this.reticleOn) { r.classList.remove('on'); this.reticleOn = false; } return; }
+    const p = this.toScreen(t.root.position, 1, _s);
+    if (!p) return;
+    const homing = !!v.arsenal.current.lock;
+    r.className = `reticle on ${homing ? 'lock' : 'aim'}`;
+    r.style.setProperty('--c', hex(v.arsenal.current.color));
+    r.style.transform = `translate(${_s.x.toFixed(1)}px, ${_s.y.toFixed(1)}px)`;
+    this.reticleOn = true;
+  }
+
+  /** Floating, color-coded names over active pickups near the player. */
+  updateLabels() {
+    const g = this.game, v = g.local, items = g.pickups.items;
+    if (!this.labelEls || this.labelItems !== items) {
+      this.$.labels.innerHTML = '';
+      this.labelItems = items;
+      this.labelEls = items.map((p) => {
+        const el = document.createElement('div');
+        el.className = 'plabel';
+        el.textContent = p.t.label;
+        el.style.setProperty('--c', hex(p.t.color));
+        this.$.labels.appendChild(el);
+        return el;
+      });
+    }
+    const W = g.gfx.width, H = g.gfx.height;
+    items.forEach((p, i) => {
+      const el = this.labelEls[i];
+      const near = Math.hypot(p.x - v.body.x, p.z - v.body.z) < 60;
+      const vis = p.active && near && this.toScreen(p.group.position, 3.4, _s) && _s.x > -40 && _s.x < W + 40 && _s.y > -20 && _s.y < H + 20;
+      el.classList.toggle('on', !!vis);
+      if (vis) el.style.transform = `translate(${_s.x.toFixed(1)}px, ${_s.y.toFixed(1)}px) translate(-50%, -100%)`;
+    });
   }
 }
