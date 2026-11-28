@@ -16,7 +16,7 @@ export default {
   tagline: 'Heavy hitter. Loves a long slide.',
   stats: { speed: 3, armor: 4, handling: 3, firepower: 4 }, // 1..5 for menus
   health: 150,
-  palette: { body: 0xc2542d, trim: 0x23201e, accent: 0xffa53a, metal: 0x8b8a86, glow: 0xff7a1a, glass: 0x141a20 },
+  palette: { body: 0xf45126, trim: 0x1b1d21, accent: 0x1b1d21, metal: 0xc9ced4, glow: 0xff8a3a, glass: 0x0f141b },
   physics: {
     mass: 1500,
     length: 4.3,
@@ -68,11 +68,14 @@ export default {
   /** Build the visual model. Returns the parts the Vehicle animates. */
   build(palette) {
     const P = { ...this.palette, ...palette };
-    const body = mat(P.body, { roughness: 0.45, metalness: 0.35 });
-    const trim = mat(P.trim, { roughness: 0.7 });
-    const metal = mat(P.metal, { roughness: 0.3, metalness: 0.8 });
-    const accent = mat(P.accent, { roughness: 0.4 });
-    const glass = mat(P.glass, { roughness: 0.1, metalness: 0.9 });
+    // Paint: base colors are slightly darkened so sun-facing panels land on the intended hue
+    // instead of washing out in tone mapping; low env reflection keeps them saturated.
+    const body = mat(P.body, { roughness: 0.5, metalness: 0.05, envMapIntensity: 0.55 });
+    body.color.multiplyScalar(0.8);   // rich, saturated paint
+    const trim = mat(P.trim, { roughness: 0.65, metalness: 0.15 });
+    const metal = mat(P.metal, { roughness: 0.22, metalness: 0.92 }); // chrome details catch the sky
+    const accent = mat(P.accent, { roughness: 0.35, metalness: 0.05 });
+    const glass = mat(P.glass, { roughness: 0.08, metalness: 0.5 });
     const hot = glow(P.glow, 3);
     const head = glow(0xfff0c0, 2.2);
     const tail = glow(0xff2a1a, 1.2);
@@ -125,8 +128,8 @@ export default {
     const tails = [box(chassis, 0.45, 0.12, 0.05, tail, -0.66, 1.07, -2.03, false), box(chassis, 0.45, 0.12, 0.05, tail, 0.66, 1.07, -2.03, false)];
 
     // Wheels live on the root so they stay planted while the chassis rolls.
-    const tireMat = mat(0x151414, { roughness: 0.95, metalness: 0 });
-    const hubMat = mat(P.accent, { roughness: 0.4, metalness: 0.6 });
+    const tireMat = mat(0x16171a, { roughness: 0.95, metalness: 0 });
+    const hubMat = mat(P.metal, { roughness: 0.25, metalness: 0.9 });
     const wheels = this.wheels.map(([x, z, r, w, steers]) => {
       const pivot = new THREE.Group();
       pivot.position.set(x, r, z);

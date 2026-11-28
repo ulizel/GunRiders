@@ -7,7 +7,8 @@ import { mat, glow } from '../vehicles/parts.js';
 import { instanced } from '../world/Arena.js';
 import { makeCircle } from '../physics/collision.js';
 import { buildBuildings } from '../world/Buildings.js';
-import { DUSK, NIGHT } from './moods.js';
+import { DAY, NIGHT } from './moods.js';
+import { URBAN } from './urbanPalette.js';
 
 const HALF = 60;
 
@@ -24,10 +25,10 @@ export default {
 
   // Lighting presets. The menu lets the rider pick one; everything visual keys off these.
   moods: {
-    dusk: DUSK,
+    day: DAY,
     night: NIGHT,
   },
-  defaultMood: 'dusk',
+  defaultMood: 'day',
 
   // Street lamps: inside the pit (corners/sides) and along the ring road outside the walls.
   lamps: [
@@ -37,14 +38,14 @@ export default {
   ],
 
   materials: {
-    wall: mat(0x6e655c, { roughness: 0.9, metalness: 0.05 }),
-    wallCap: mat(0x3a3836, { roughness: 0.6, metalness: 0.5 }),
-    stripe: mat(0xe0a72a, { roughness: 0.6 }),
-    steel: mat(0x4f5559, { roughness: 0.45, metalness: 0.7 }),
-    rust: mat(0x7a4330, { roughness: 0.8, metalness: 0.3 }),
-    concrete: mat(0x8a8178, { roughness: 0.95, metalness: 0 }),
-    pillar: mat(0x5c5753, { roughness: 0.7, metalness: 0.4 }),
-    ramp: mat(0x5d6266, { roughness: 0.5, metalness: 0.6 }),
+    wall: mat(URBAN.concrete, { roughness: 0.9, metalness: 0 }),
+    wallCap: mat(URBAN.accent, { roughness: 0.55, metalness: 0.35 }),
+    stripe: mat(0xf2a11f, { roughness: 0.55 }),
+    steel: mat(URBAN.steel, { roughness: 0.4, metalness: 0.7 }),
+    rust: mat(URBAN.accent, { roughness: 0.6, metalness: 0.3 }),
+    concrete: mat(URBAN.concrete, { roughness: 0.95, metalness: 0 }),
+    pillar: mat(URBAN.concreteDark, { roughness: 0.7, metalness: 0.2 }),
+    ramp: mat(URBAN.steel, { roughness: 0.45, metalness: 0.6 }),
     rampLip: glow(0xffa53a, 2.5),
   },
 
@@ -113,38 +114,38 @@ export default {
   /** Paint the foundry floor onto a canvas. W maps world units to pixels. */
   paintGround(ctx, size, W, k) {
     const rnd = mulberry(7);
-    ctx.fillStyle = '#2a201b';
+    ctx.fillStyle = URBAN.sidewalk;
     ctx.fillRect(0, 0, size, size);
     // Ring road outside the walls
     const r0 = W(-HALF - 12), r1 = W(HALF + 12);
-    ctx.fillStyle = '#3a3532'; ctx.fillRect(r0, r0, r1 - r0, r1 - r0);
-    ctx.strokeStyle = 'rgba(230,200,120,0.55)'; ctx.lineWidth = 0.35 * k; ctx.setLineDash([3 * k, 3 * k]);
+    ctx.fillStyle = URBAN.asphalt; ctx.fillRect(r0, r0, r1 - r0, r1 - r0);
+    ctx.strokeStyle = URBAN.yellowLine; ctx.lineWidth = 0.3 * k; ctx.setLineDash([3 * k, 3 * k]);
     const mid = HALF + 7;
     ctx.strokeRect(W(-mid), W(-mid), W(mid) - W(-mid), W(mid) - W(-mid));
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(220,215,205,0.35)'; ctx.lineWidth = 0.25 * k;
+    ctx.strokeStyle = 'rgba(229,227,219,0.55)'; ctx.lineWidth = 0.18 * k;
     ctx.strokeRect(W(-HALF - 11.5), W(-HALF - 11.5), W(HALF + 11.5) - W(-HALF - 11.5), W(HALF + 11.5) - W(-HALF - 11.5));
     // Inner floor
     const a = W(-HALF), b = W(HALF);
-    ctx.fillStyle = '#5b524b';
+    ctx.fillStyle = '#6c747c';
     ctx.fillRect(a, a, b - a, b - a);
     // Mottled grime: soft-edged blotches so nothing reads as a pattern
     for (let i = 0; i < 900; i++) {
       const x = a + rnd() * (b - a), y = a + rnd() * (b - a), r = (1 + rnd() * 6) * k;
       const dark = rnd() < 0.6;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, dark ? `rgba(28,20,16,${0.06 + rnd() * 0.1})` : `rgba(150,138,124,${0.04 + rnd() * 0.06})`);
+      g.addColorStop(0, dark ? `rgba(36,42,50,${0.02 + rnd() * 0.035})` : `rgba(150,158,166,${0.02 + rnd() * 0.03})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
     // Fine grit
     for (let i = 0; i < 9000; i++) {
-      ctx.fillStyle = rnd() < 0.5 ? 'rgba(20,15,12,0.25)' : 'rgba(170,160,148,0.12)';
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(30,36,44,0.16)' : 'rgba(170,178,186,0.1)';
       ctx.fillRect(a + rnd() * (b - a), a + rnd() * (b - a), 1 + rnd() * 2, 1 + rnd() * 2);
     }
     // Floor plates
-    ctx.strokeStyle = 'rgba(20,14,12,0.45)';
+    ctx.strokeStyle = 'rgba(40,46,54,0.35)';
     ctx.lineWidth = Math.max(1, 0.12 * k);
     for (let v = -HALF; v <= HALF; v += 10) {
       ctx.beginPath(); ctx.moveTo(W(v), a); ctx.lineTo(W(v), b); ctx.stroke();
@@ -154,16 +155,16 @@ export default {
     for (let i = 0; i < 40; i++) {
       const x = W((rnd() - 0.5) * 110), y = W((rnd() - 0.5) * 110), r = (1.5 + rnd() * 4) * k;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(8,6,5,0.55)'); g.addColorStop(1, 'rgba(8,6,5,0)');
+      g.addColorStop(0, 'rgba(20,24,30,0.22)'); g.addColorStop(1, 'rgba(20,24,30,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
     // Scorched ring around the crucible
     const c = W(0);
     let g = ctx.createRadialGradient(c, c, 5 * k, c, c, 22 * k);
-    g.addColorStop(0, 'rgba(20,10,6,0.85)'); g.addColorStop(0.4, 'rgba(50,20,8,0.45)'); g.addColorStop(1, 'rgba(40,20,10,0)');
+    g.addColorStop(0, 'rgba(26,28,32,0.75)'); g.addColorStop(0.4, 'rgba(40,40,42,0.35)'); g.addColorStop(1, 'rgba(40,40,42,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, 22 * k, 0, Math.PI * 2); ctx.fill();
     // Painted circuit ring + lane arrows
-    ctx.strokeStyle = 'rgba(225,165,45,0.55)';
+    ctx.strokeStyle = URBAN.yellowLine;
     ctx.lineWidth = 0.5 * k;
     ctx.setLineDash([3 * k, 2 * k]);
     ctx.beginPath(); ctx.arc(c, c, 30 * k, 0, Math.PI * 2); ctx.stroke();
@@ -173,13 +174,13 @@ export default {
       const x = W(h.x), y = W(h.z), r = (h.r + 1.6) * k;
       ctx.save();
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = '#1b1512'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.strokeStyle = '#d99a26'; ctx.lineWidth = 0.55 * k;
+      ctx.fillStyle = '#1e2227'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.strokeStyle = '#f2a11f'; ctx.lineWidth = 0.55 * k;
       for (let s = -r * 2; s < r * 2; s += 1.4 * k) { ctx.beginPath(); ctx.moveTo(x + s, y - r); ctx.lineTo(x + s + r, y + r); ctx.stroke(); }
       ctx.restore();
     }
     // Ramp approach chevrons
-    ctx.fillStyle = 'rgba(225,165,45,0.6)';
+    ctx.fillStyle = 'rgba(229,227,219,0.75)';
     for (const r of this.ramps) {
       for (let i = 1; i <= 3; i++) {
         const d = -i * 2.6;
@@ -194,7 +195,7 @@ export default {
     // Stenciled town name
     ctx.save();
     ctx.translate(c, W(42));
-    ctx.fillStyle = 'rgba(230,220,200,0.16)';
+    ctx.fillStyle = 'rgba(229,227,219,0.22)';
     ctx.font = `900 ${5.5 * k}px Impact, 'Arial Black', sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('CINDERHALT', 0, 0);
@@ -202,7 +203,7 @@ export default {
     ctx.save();
     ctx.translate(c, W(-42));
     ctx.rotate(Math.PI);
-    ctx.fillStyle = 'rgba(230,220,200,0.16)';
+    ctx.fillStyle = 'rgba(229,227,219,0.22)';
     ctx.font = `900 ${4 * k}px Impact, 'Arial Black', sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('PROVING PIT', 0, 0);
@@ -217,7 +218,7 @@ export default {
     arena.colliders.push(makeCircle(0, 0, 5.6, 30));
     const crucible = new THREE.Group();
     g.add(crucible);
-    const shell = mat(0x3b3532, { roughness: 0.6, metalness: 0.6 });
+    const shell = mat(0x4a525c, { roughness: 0.5, metalness: 0.65 });
     const band = glow(0xff6a14, 2.2);
     const add = (geo, m, y) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.castShadow = true; o.receiveShadow = true; crucible.add(o); return o; };
     add(new THREE.CylinderGeometry(5.6, 6.2, 2.4, 14), shell, 1.2);
@@ -250,7 +251,7 @@ export default {
 
     // --- Cinderhalt itself: a ring road, then city blocks rising around the pit ---
     const rnd = mulberry(3);
-    const tints = [0xffffff, 0xf2e6d6, 0xe6ddd2, 0xd9cfc4, 0xf5ece0, 0xcfc6bc];
+    const tints = URBAN.wallVariants;
     const blocks = [];
     const ROAD = HALF + 12; // inner edge of the first building row
     for (let side = 0; side < 4; side++) {
@@ -281,12 +282,12 @@ export default {
       }
     }
     const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    instanced(g, unit, mat(0x8d867d, { roughness: 0.8 }), clutter, { cast: true });
+    instanced(g, unit, mat(URBAN.concreteDark, { roughness: 0.8 }), clutter, { cast: true });
     // Smokestacks with glowing rims
     const stacks = [[-78, -70], [70, -82], [84, 64], [-70, 80], [-92, 10], [92, -20]];
     const stackGeo = new THREE.CylinderGeometry(2.2, 3, 36, 10).translate(0, 18, 0);
     const rimGeo = new THREE.CylinderGeometry(2.3, 2.3, 0.6, 10).translate(0, 36, 0);
-    instanced(g, stackGeo, mat(0x3d3330, { roughness: 0.85, metalness: 0.2 }), stacks.map(([x, z]) => ({ x, z })), { cast: false });
+    instanced(g, stackGeo, mat(URBAN.concreteDark, { roughness: 0.85, metalness: 0.1 }), stacks.map(([x, z]) => ({ x, z })), { cast: false });
     instanced(g, rimGeo, glow(0xff5a14, 2), stacks.map(([x, z]) => ({ x, z })), { cast: false });
     arena.animated.push((dt, t, game) => {
       if (!game) return;

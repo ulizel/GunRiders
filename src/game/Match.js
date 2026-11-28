@@ -10,13 +10,12 @@ import { VEHICLES } from '../vehicles/index.js';
 
 // Each drone in the brawl gets its own livery so you can tell them apart.
 const DRONE_PALETTES = [
-  { body: 0x5d6b70, trim: 0x1c2124, accent: 0x45e0ff, glow: 0x45e0ff, metal: 0x9aa4a8 },
-  { body: 0x6f6a5e, trim: 0x1f1d1a, accent: 0xffe27a, glow: 0xffd040, metal: 0xa49e90 },
-  { body: 0x3f5a3c, trim: 0x161a14, accent: 0x9dff6a, glow: 0x7dff4a, metal: 0x8d9a86 },
-  { body: 0x5b4a6e, trim: 0x18141e, accent: 0xd08aff, glow: 0xc070ff, metal: 0x9a90a6 },
-  { body: 0x2f4a66, trim: 0x111820, accent: 0x7ab8ff, glow: 0x5aa0ff, metal: 0x8c98a8 },
-  { body: 0x8a8a86, trim: 0x202020, accent: 0xff5a4a, glow: 0xff3a2a, metal: 0xb0b0ac },
-];
+  { body: 0x2979ff, accent: 0xf2efe8, glow: 0x7fb0ff }, // blue
+  { body: 0x8dd936, accent: 0x1b1d21, glow: 0xc6ff7a }, // lime
+  { body: 0x9754e8, accent: 0xf2efe8, glow: 0xc9a0ff }, // violet
+  { body: 0xffc52e, accent: 0x1b1d21, glow: 0xffe08a }, // yellow
+  { body: 0x00c5b3, accent: 0x1b1d21, glow: 0x7ff5e8 }, // teal
+].map((p) => ({ trim: 0x1b1d21, metal: 0xc9ced4, glass: 0x0f141b, ...p }));
 
 const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 

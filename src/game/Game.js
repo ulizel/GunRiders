@@ -134,7 +134,7 @@ export class Game {
     this.match = new Match(this);
     this.match.tier = 2;
     for (let i = 0; i < 4; i++) {
-      this.match.addPlayer({ name: `DEMO ${i}`, team: 10 + i, vehicleId: 'emberjack', controller: new BotController(0.6), palette: i === 0 ? undefined : [{ body: 0x5d6b70, accent: 0x45e0ff, glow: 0x45e0ff }, { body: 0x3f5a3c, accent: 0x9dff6a, glow: 0x7dff4a }, { body: 0x5b4a6e, accent: 0xd08aff, glow: 0xc070ff }][i - 1] });
+      this.match.addPlayer({ name: `DEMO ${i}`, team: 10 + i, vehicleId: 'emberjack', controller: new BotController(0.6), palette: i === 0 ? undefined : [{ body: 0x2979ff, accent: 0xf2efe8 }, { body: 0x8dd936, accent: 0x1b1d21 }, { body: 0x9754e8, accent: 0xf2efe8 }][i - 1] });
     }
     this.match.update = () => { // demo riders simply respawn in place
       for (const p of this.match.players) if (!p.vehicle.alive && (p.respawn -= TICK) <= 0) this.match.spawn(p);

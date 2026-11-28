@@ -9,21 +9,21 @@ import { mat, glow } from '../vehicles/parts.js';
 const TYPES = {
   crate: {
     hp: 16, breakSpeed: 5, slow: 0.88, size: [1.7, 1.7, 1.7], respawn: 35,
-    debris: [0x8a5a32, 0x6b4426, 0xa2703f], debrisCount: 7,
+    debris: [0x9c8466, 0x7d6a52, 0x4a525c], debrisCount: 7,
   },
   barrel: {
     hp: 8, breakSpeed: 9, slow: 0.92, radius: 0.65, height: 1.4, respawn: 30,
-    debris: [0x8e1d14, 0x2a2522], debrisCount: 4,
+    debris: [0xd8321e, 0x2a2e33], debrisCount: 4,
     explode: { radius: 6, damage: 34, force: 15, lift: 9, scale: 1.2 },
   },
   wreck: { // dead parked cars: heavy cover that eventually gives
     hp: 70, breakSpeed: 30, slow: 0.6, size: [2.1, 1.3, 4.3], respawn: 60,
-    debris: [0x5a4f45, 0x6b6560, 0x2a2522, 0x8a3a2a], debrisCount: 9,
+    debris: [0x8c9096, 0x6f7883, 0x2a2e33, 0x5e666e], debrisCount: 9,
     explode: { radius: 5, damage: 22, force: 12, lift: 7, scale: 1.0 },
   },
   barrier: {
     hp: 50, breakSpeed: 24, slow: 0.7, size: [3.4, 1.15, 0.95], respawn: 40,
-    debris: [0x9a948c, 0x7d776f, 0xc9a032], debrisCount: 8,
+    debris: [0xb9b8b1, 0x8e9094, 0xf2a11f], debrisCount: 8,
   },
 };
 
@@ -36,15 +36,16 @@ export class Props {
   }
 
   buildAssets() {
-    const crateMat = mat(0x8a5a32, { roughness: 0.9, metalness: 0 });
-    const crateTrim = mat(0x3e3a36, { roughness: 0.5, metalness: 0.6 });
-    const drum = mat(0x9a2216, { roughness: 0.5, metalness: 0.4 });
-    const drumBand = mat(0xe8c040, { roughness: 0.5 });
-    const concrete = mat(0x9a948c, { roughness: 0.95, metalness: 0 });
-    const stripe = mat(0xd99a26, { roughness: 0.6 });
+    const crateMat = mat(0x9c8466, { roughness: 0.9, metalness: 0 });   // muted: crates are secondary
+    const crateTrim = mat(0x4a525c, { roughness: 0.5, metalness: 0.5 });
+    const drum = mat(0xd8321e, { roughness: 0.45, metalness: 0.25 });  // explosive = loud red
+    const drumBand = mat(0xf2a11f, { roughness: 0.5 });
+    const concrete = mat(0xb9b8b1, { roughness: 0.95, metalness: 0 });
+    const stripe = mat(0xf2a11f, { roughness: 0.55 });
     const warn = glow(0xff3010, 1.5);
-    const wreckColors = [0x7a6a58, 0x5d6a70, 0x8a4a34, 0x6e6e62, 0x4a5a48, 0xa08a5a].map((c) => mat(c, { roughness: 0.7, metalness: 0.3 }));
-    const glassDark = mat(0x1d2226, { roughness: 0.3, metalness: 0.6 });
+    // Dead cars are dusty and desaturated so they never read as live vehicles
+    const wreckColors = [0x8c9096, 0x6f7883, 0x9c9a92, 0x5e666e, 0x7d857a, 0xa5a198].map((c) => mat(c, { roughness: 0.85, metalness: 0.1 }));
+    const glassDark = mat(0x2e3640, { roughness: 0.5, metalness: 0.3 });
     const tire = mat(0x151414, { roughness: 1, metalness: 0 });
     this.assets = {
       wreck: () => {

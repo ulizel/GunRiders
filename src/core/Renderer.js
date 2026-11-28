@@ -1,8 +1,8 @@
 // WebGL renderer, lighting rig, moods (lighting presets) and post-processing.
 //
-// Post: pmndrs/postprocessing. Every effect (bloom, tilt-shift, chromatic aberration,
-// grade, tone mapping, vignette, grain) is merged into ONE full-screen EffectPass;
-// bloom and tilt-shift add their own small half-resolution blur chains.
+// Post: pmndrs/postprocessing. Every effect (bloom, chromatic hit pulse, grade, tone mapping,
+// vignette) is merged into ONE full-screen EffectPass; bloom adds a small half-res blur chain.
+// No depth-of-field or grain: the whole frame stays sharp and clean.
 // Lighting: native Three.js — hemisphere + shadowed sun, an image-based environment
 // (RoomEnvironment through PMREM, generated in code) for metal reflections, a small pool
 // of explosion lights and a spotlight for the local rider's headlights.
@@ -11,8 +11,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  EffectComposer, RenderPass, EffectPass, BloomEffect, TiltShiftEffect, ChromaticAberrationEffect,
-  VignetteEffect, NoiseEffect, ToneMappingEffect, ToneMappingMode, BlendFunction, KernelSize,
+  EffectComposer, RenderPass, EffectPass, BloomEffect, ChromaticAberrationEffect,
+  VignetteEffect, ToneMappingEffect, ToneMappingMode,
 } from 'postprocessing';
 import { GradeEffect } from './GradeEffect.js';
 import { QUALITY_PRESETS, DEFAULT_QUALITY } from '../config.js';
@@ -102,9 +102,7 @@ export class Renderer {
     this.headlight.intensity = m.headlightIntensity ?? 0;
     this.renderer.toneMappingExposure = m.exposure ?? 1; // also read by the pmndrs tone mapping effect
     this.grade?.set(m.grade);
-    if (this.tiltShift) this.tiltShift.blendMode.opacity.value = m.grade?.tiltShift ?? 1;
     if (this.vignette) this.vignette.uniforms.get('darkness').value = m.grade?.vignette ?? 0.5;
-    if (this.noise) this.noise.blendMode.opacity.value = (m.grade?.grain ?? 0.03) * 4;
   }
 
   /** Keep the shadow frustum centered on the action, snapped to texels to avoid shimmer. */
@@ -146,19 +144,16 @@ export class Renderer {
     this.composer = new EffectComposer(r, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new BloomEffect({
-      mipmapBlur: true, intensity: 1.15, radius: 0.72,
-      luminanceThreshold: 0.72, luminanceSmoothing: 0.22, resolutionScale: 0.5,
+      // Threshold above daylight surfaces: only emissives, fire and muzzle flashes glow
+      mipmapBlur: true, intensity: 0.85, radius: 0.6,
+      luminanceThreshold: 0.9, luminanceSmoothing: 0.18, resolutionScale: 0.5,
     });
-    // Sharp band = offset ± (focusArea - feather) in -1..1 screen units: about the middle third
-    this.tiltShift = new TiltShiftEffect({ offset: -0.04, focusArea: 0.72, feather: 0.38, kernelSize: KernelSize.MEDIUM, resolutionScale: 0.5 });
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.25 });
     this.grade = new GradeEffect();
     // Khronos PBR Neutral: keeps hues and saturation honest -> strong color separation
     this.toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
-    this.vignette = new VignetteEffect({ offset: 0.3, darkness: 0.5 });
-    this.noise = new NoiseEffect({ premultiply: true, blendFunction: BlendFunction.SCREEN });
-    this.effectPass = new EffectPass(this.camera,
-      this.tiltShift, this.bloom, this.chroma, this.grade, this.toneMapping, this.vignette, this.noise);
+    this.vignette = new VignetteEffect({ offset: 0.35, darkness: 0.25 });
+    this.effectPass = new EffectPass(this.camera, this.bloom, this.chroma, this.grade, this.toneMapping, this.vignette);
     this.composer.addPass(this.effectPass);
     if (this.mood) this.applyMood(this.mood);
   }
@@ -186,8 +181,7 @@ export class Renderer {
     if (p.post && !this.composer) this.buildComposer();
     if (this.composer) {
       this.composer.multisampling = p.msaa;
-      this.bloom.intensity = p.bloom ? 1.15 : 0;
-      this.noise.blendMode.setBlendFunction(p.grain ? BlendFunction.SCREEN : BlendFunction.SKIP);
+      this.bloom.intensity = p.bloom ? 0.85 : 0;
     }
     // Without the composer, Three applies the same neutral tone mapping itself.
     r.toneMapping = p.post ? THREE.NoToneMapping : THREE.NeutralToneMapping;

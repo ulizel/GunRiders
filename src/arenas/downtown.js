@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { mat, glow } from '../vehicles/parts.js';
 import { makeCircle } from '../physics/collision.js';
-import { DUSK, NIGHT } from './moods.js';
+import { DAY, NIGHT } from './moods.js';
+import { URBAN } from './urbanPalette.js';
 
 const HALF = 118;
 const STREETS = [-100, -50, 0, 50, 100]; // street center lines (both axes)
@@ -21,7 +22,7 @@ const kind = (bx, bz) => {
   if ((bx === 75 && bz === -75) || (bx === -75 && bz === 75)) return 'yard';
   return 'build';
 };
-const TINTS = [0xffffff, 0xf2e6d6, 0xe8dccb, 0xd9cfc4, 0xf5ece0, 0xd2c8bb, 0xe0d4c0];
+const TINTS = URBAN.wallVariants;
 const tint = () => TINTS[(rnd() * TINTS.length) | 0];
 
 // ---------- layout generation (deterministic) ----------
@@ -124,19 +125,19 @@ export default {
   citySeed: 9,
 
   moods: {
-    dusk: { ...DUSK, fogNear: 70, fogFar: 200 },
+    day: { ...DAY, fogNear: 110, fogFar: 280 },
     night: { ...NIGHT, fogNear: 70, fogFar: 180 },
   },
-  defaultMood: 'dusk',
+  defaultMood: 'day',
 
   materials: {
-    wall: mat(0x6e655c, { roughness: 0.9, metalness: 0.05 }),
-    wallCap: mat(0x3a3836, { roughness: 0.6, metalness: 0.5 }),
-    stripe: mat(0xe0a72a, { roughness: 0.6 }),
-    steel: mat(0x4f5559, { roughness: 0.45, metalness: 0.7 }),
-    planter: mat(0x8f877c, { roughness: 0.9 }),
-    pillar: mat(0x5c5753, { roughness: 0.7, metalness: 0.4 }),
-    ramp: mat(0x5d6266, { roughness: 0.5, metalness: 0.6 }),
+    wall: mat(URBAN.concrete, { roughness: 0.9, metalness: 0 }),
+    wallCap: mat(URBAN.accent, { roughness: 0.55, metalness: 0.35 }),
+    stripe: mat(0xf2a11f, { roughness: 0.55 }),
+    steel: mat(URBAN.steel, { roughness: 0.4, metalness: 0.7 }),
+    planter: mat(URBAN.vegetation, { roughness: 0.95, metalness: 0 }),
+    pillar: mat(URBAN.concreteDark, { roughness: 0.7, metalness: 0.2 }),
+    ramp: mat(URBAN.steel, { roughness: 0.45, metalness: 0.6 }),
     rampLip: glow(0xffa53a, 2.5),
   },
 
@@ -169,65 +170,93 @@ export default {
 
   paintGround(ctx, size, W, k) {
     const r = mulberry(4);
+    const U = URBAN;
     const span = (a, b) => W(b) - W(a);
-    // Sidewalk concrete everywhere
-    ctx.fillStyle = '#8b8378'; ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 5000; i++) { ctx.fillStyle = `rgba(0,0,0,${r() * 0.06})`; ctx.fillRect(r() * size, r() * size, 2 + r() * 4, 2 + r() * 4); }
-    // Sidewalk slab grid
-    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1;
+    const rect = (x0, z0, x1, z1, c) => { ctx.fillStyle = c; ctx.fillRect(W(x0), W(z0), span(x0, x1), span(z0, z1)); };
+    // Sidewalk concrete everywhere, faint speckle and 3 m slab joints
+    ctx.fillStyle = U.sidewalk; ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 2500; i++) { ctx.fillStyle = `rgba(60,68,76,${r() * 0.05})`; ctx.fillRect(r() * size, r() * size, 2 + r() * 3, 2 + r() * 3); }
+    ctx.strokeStyle = 'rgba(70,78,86,0.16)'; ctx.lineWidth = 1;
     for (let v = -150; v <= 150; v += 3) { ctx.beginPath(); ctx.moveTo(W(v), 0); ctx.lineTo(W(v), size); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, W(v)); ctx.lineTo(size, W(v)); ctx.stroke(); }
     // Blocks: lots, yards, plaza
     for (const bx of BLOCKS) for (const bz of BLOCKS) {
       const kd = kind(bx, bz), h = BLOCK / 2 - 1.5;
       if (kd === 'lot') {
-        ctx.fillStyle = '#4a4541'; ctx.fillRect(W(bx - h), W(bz - h), span(-h, h), span(-h, h));
-        ctx.strokeStyle = 'rgba(235,230,215,0.7)'; ctx.lineWidth = 0.18 * k;
+        rect(bx - h, bz - h, bx + h, bz + h, U.asphaltLight);
+        ctx.strokeStyle = U.marking; ctx.globalAlpha = 0.8; ctx.lineWidth = 0.18 * k;
         for (const rr of [-1, 1]) for (let i = -3; i <= 3; i++) {
           const x = W(bx + i * 5.5 - 2.75); ctx.beginPath(); ctx.moveTo(x, W(bz + rr * 5)); ctx.lineTo(x, W(bz + rr * 11)); ctx.stroke();
         }
+        ctx.globalAlpha = 1;
       } else if (kd === 'yard') {
-        ctx.fillStyle = '#3e3630'; ctx.fillRect(W(bx - h), W(bz - h), span(-h, h), span(-h, h));
-        for (let i = 0; i < 60; i++) {
-          const x = W(bx + (r() - 0.5) * 30), y = W(bz + (r() - 0.5) * 30), rad = (1 + r() * 3) * k;
-          const g = ctx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, 'rgba(10,6,4,0.5)'); g.addColorStop(1, 'rgba(10,6,4,0)');
+        rect(bx - h, bz - h, bx + h, bz + h, '#7f858b');
+        for (let i = 0; i < 40; i++) { // oil stains, cool and soft
+          const x = W(bx + (r() - 0.5) * 30), y = W(bz + (r() - 0.5) * 30), rad = (1 + r() * 2.5) * k;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, 'rgba(30,34,40,0.35)'); g.addColorStop(1, 'rgba(30,34,40,0)');
           ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
         }
-      } else if (kd === 'plaza') {
-        ctx.fillStyle = '#a39a8c'; ctx.fillRect(W(bx - h), W(bz - h), span(-h, h), span(-h, h));
       }
     }
-    // Plaza paving across the center crossing
-    ctx.fillStyle = '#a39a8c'; ctx.fillRect(W(-42), W(-42), span(-42, 42), span(-42, 42));
-    ctx.strokeStyle = 'rgba(80,70,60,0.25)'; ctx.lineWidth = 1;
+    // Plaza paving across the center crossing, with lawns in the corners
+    rect(-42, -42, 42, 42, '#b3b9be');
+    ctx.strokeStyle = 'rgba(90,98,106,0.18)'; ctx.lineWidth = 1;
     for (let v = -42; v <= 42; v += 2) { ctx.beginPath(); ctx.moveTo(W(v), W(-42)); ctx.lineTo(W(v), W(42)); ctx.stroke(); ctx.beginPath(); ctx.moveTo(W(-42), W(v)); ctx.lineTo(W(42), W(v)); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(70,60,50,0.4)'; ctx.lineWidth = 0.6 * k;
+    const green = `#${new THREE.Color(U.vegetation).getHexString()}`, greenDark = `#${new THREE.Color(U.vegetationDark).getHexString()}`;
+    for (const [sx, sz] of [[-1, -1], [1, 1], [1, -1], [-1, 1]]) {
+      rect(sx * 30 - 7, sz * 30 - 7, sx * 30 + 7, sz * 30 + 7, '#d0d4d6');           // lawn curb
+      rect(sx * 30 - 6.5, sz * 30 - 6.5, sx * 30 + 6.5, sz * 30 + 6.5, green);
+      for (let i = 0; i < 60; i++) { ctx.fillStyle = greenDark; ctx.globalAlpha = 0.35; ctx.fillRect(W(sx * 30 + (r() - 0.5) * 12), W(sz * 30 + (r() - 0.5) * 12), 2 + r() * 3, 2 + r() * 3); }
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = `#${new THREE.Color(U.accent).getHexString()}`; ctx.lineWidth = 0.5 * k; ctx.globalAlpha = 0.6;
     ctx.beginPath(); ctx.arc(W(0), W(0), 12 * k, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(W(0), W(0), 26 * k, 0, Math.PI * 2); ctx.stroke();
-    // Streets (skip the plaza crossing)
-    ctx.fillStyle = '#3b3734';
+    ctx.globalAlpha = 1;
+    // Streets (skip the plaza crossing): curb, gutter, asphalt
     const hw = STREET_W / 2;
-    for (const s of STREETS) {
-      for (const [a, b] of s === 0 ? [[-150, -42], [42, 150]] : [[-150, 150]]) {
-        ctx.fillRect(W(s - hw), W(a), span(s - hw, s + hw), span(a, b));
-        ctx.fillRect(W(a), W(s - hw), span(a, b), span(s - hw, s + hw));
+    const segs = (s) => (s === 0 ? [[-150, -42], [42, 150]] : [[-150, 150]]);
+    for (const [pad, color] of [[0.35, U.curb], [0, '#6b737c'], [-0.25, U.asphalt]]) {
+      for (const s of STREETS) for (const [a, b] of segs(s)) {
+        rect(s - hw - pad, a, s + hw + pad, b, color);
+        rect(a, s - hw - pad, b, s + hw + pad, color);
       }
     }
-    // Asphalt wear
-    for (let i = 0; i < 900; i++) {
+    // Asphalt imperfections: patched rectangles, wear and a few hairline cracks (all low contrast)
+    for (let i = 0; i < 70; i++) {
+      const s = STREETS[(r() * 5) | 0], t = (r() - 0.5) * 230, o = (r() - 0.5) * (STREET_W - 4), L = 2 + r() * 5, Wd = 1 + r() * 2.5;
+      ctx.fillStyle = r() < 0.5 ? U.asphaltLight : U.asphaltDark;
+      if (r() < 0.5) ctx.fillRect(W(s + o), W(t), Wd * k, L * k); else ctx.fillRect(W(t), W(s + o), L * k, Wd * k);
+    }
+    for (let i = 0; i < 500; i++) {
       const s = STREETS[(r() * 5) | 0], t = (r() - 0.5) * 240, o = (r() - 0.5) * STREET_W;
       const [x, y] = r() < 0.5 ? [W(s + o), W(t)] : [W(t), W(s + o)];
-      ctx.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '120,110,100'},${0.05 + r() * 0.08})`;
-      ctx.beginPath(); ctx.arc(x, y, (0.5 + r() * 2) * k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(${r() < 0.6 ? '28,33,40' : '96,106,116'},${0.06 + r() * 0.08})`;
+      ctx.fillRect(x, y, (0.4 + r()) * k, (0.4 + r()) * k);
     }
-    // Lane markings and crosswalks
+    ctx.strokeStyle = 'rgba(28,33,40,0.35)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 40; i++) {
+      const s = STREETS[(r() * 5) | 0], t = (r() - 0.5) * 230, o = (r() - 0.5) * (STREET_W - 3);
+      let [x, y] = r() < 0.5 ? [W(s + o), W(t)] : [W(t), W(s + o)];
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let j = 0; j < 4; j++) { x += (r() - 0.5) * 3 * k; y += (r() - 0.5) * 3 * k; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    // Lane markings: yellow dashed center, white edge lines, white crosswalks
     for (const s of STREETS) {
-      ctx.strokeStyle = 'rgba(232,190,90,0.75)'; ctx.lineWidth = 0.25 * k; ctx.setLineDash([3 * k, 3 * k]);
-      for (const [a, b] of s === 0 ? [[-118, -42], [42, 118]] : [[-118, 118]]) {
+      const runs = s === 0 ? [[-118, -42], [42, 118]] : [[-118, 118]];
+      ctx.strokeStyle = U.yellowLine; ctx.lineWidth = 0.28 * k; ctx.setLineDash([3 * k, 3 * k]);
+      for (const [a, b] of runs) {
         ctx.beginPath(); ctx.moveTo(W(s), W(a)); ctx.lineTo(W(s), W(b)); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(W(a), W(s)); ctx.lineTo(W(b), W(s)); ctx.stroke();
       }
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(235,230,220,0.6)';
+      ctx.strokeStyle = U.marking; ctx.globalAlpha = 0.55; ctx.lineWidth = 0.15 * k;
+      for (const [a, b] of runs) for (const e of [-hw + 1, hw - 1]) {
+        ctx.beginPath(); ctx.moveTo(W(s + e), W(a)); ctx.lineTo(W(s + e), W(b)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(W(a), W(s + e)); ctx.lineTo(W(b), W(s + e)); ctx.stroke();
+      }
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = U.marking;
       for (const t of STREETS) {
         if (s === 0 && t === 0) continue;
         for (let i = -3; i <= 3; i++) {
@@ -237,19 +266,20 @@ export default {
           ctx.fillRect(W(t - hw - 3), W(s + i * 2 - 0.5), 2.5 * k, 1 * k);
         }
       }
+      ctx.globalAlpha = 1;
     }
-    // Hazard rings under vents
+    // Hazard rings under vents: the one place the ground gets loud
     for (const h of hazards) {
       const x = W(h.x), y = W(h.z), rad = (h.r + 1.4) * k;
       ctx.save(); ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = '#1b1512'; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-      ctx.strokeStyle = '#d99a26'; ctx.lineWidth = 0.5 * k;
+      ctx.fillStyle = '#1e2227'; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      ctx.strokeStyle = '#f2a11f'; ctx.lineWidth = 0.55 * k;
       for (let s = -rad * 2; s < rad * 2; s += 1.3 * k) { ctx.beginPath(); ctx.moveTo(x + s, y - rad); ctx.lineTo(x + s + rad, y + rad); ctx.stroke(); }
       ctx.restore();
     }
     // Stencil in the plaza
     ctx.save(); ctx.translate(W(0), W(34));
-    ctx.fillStyle = 'rgba(60,50,40,0.22)';
+    ctx.fillStyle = 'rgba(70,78,88,0.25)';
     ctx.font = `900 ${5 * k}px Impact, 'Arial Black', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('RELAY SQUARE', 0, 0);
     ctx.restore();
@@ -259,11 +289,11 @@ export default {
     const g = arena.group;
     // The dead relay pylon in the plaza (solid)
     arena.colliders.push(makeCircle(0, 0, 3.2, 40));
-    const steel = mat(0x3d4044, { roughness: 0.5, metalness: 0.7 });
+    const steel = mat(0x4a525c, { roughness: 0.45, metalness: 0.75 });
     const pylon = new THREE.Group();
     g.add(pylon);
     const add = (geo, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; pylon.add(o); return o; };
-    add(new THREE.CylinderGeometry(3.6, 4, 1.2, 8), mat(0x7d756b, { roughness: 0.9 }), 0, 0.6, 0);
+    add(new THREE.CylinderGeometry(3.6, 4, 1.2, 8), mat(URBAN.concrete, { roughness: 0.9 }), 0, 0.6, 0);
     for (const [x, z] of [[-1.6, -1.6], [1.6, 1.6], [1.6, -1.6], [-1.6, 1.6]]) {
       add(new THREE.BoxGeometry(0.35, 18, 0.35), steel, x * 0.7, 9.5, z * 0.7, z * 0.04, -x * 0.04);
     }
@@ -280,7 +310,7 @@ export default {
     });
     // Distant foundry stacks on the skyline
     const stacks = [[-150, -150], [140, -170], [170, 120], [-160, 150]];
-    const hall = mat(0x3d3330, { roughness: 0.85 });
+    const hall = mat(URBAN.concreteDark, { roughness: 0.85 });
     for (const [x, z] of stacks) {
       const s = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 50, 10).translate(0, 25, 0), hall);
       s.position.set(x, 0, z); g.add(s);

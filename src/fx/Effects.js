@@ -11,7 +11,7 @@ import { Decals } from './Decals.js';
 const C = (hex) => new THREE.Color(hex);
 const COL = {
   white: C(0xfff4dc), yellow: C(0xffd27a), orange: C(0xff7a1f), red: C(0xc02a10), ember: C(0xff5a10),
-  smokeDark: C(0x2a2624), smoke: C(0x5a5550), smokeLight: C(0x9a938a), dust: C(0x8a7a66),
+  smokeDark: C(0x2a2c30), smoke: C(0x5a5e63), smokeLight: C(0xa3a7ab), dust: C(0x9a9c9c),
   spark: C(0xffc860), blue: C(0x7fd6ff), cyan: C(0x45e0ff), green: C(0x7dff8a), black: C(0x000000),
 };
 export { COL as FX_COLORS };
@@ -120,7 +120,7 @@ export class Effects {
       const a = Math.random() * Math.PI * 2, s = (4 + Math.random() * 8) * scale;
       v.emit('ember', x, y + 1, z, Math.cos(a) * s, 6 + Math.random() * 10, Math.sin(a) * s, 1.2 + Math.random() * 1.2, 0.35);
     }
-    if (opts.debris !== false) this.debris.burst(x, y + 0.5, z, n(6 * scale), 9 * scale, 0.5 * scale, opts.debrisColors || [0x2a2522, 0x3d3530, 0x6a3a22]);
+    if (opts.debris !== false) this.debris.burst(x, y + 0.5, z, n(6 * scale), 9 * scale, 0.5 * scale, opts.debrisColors || [0x2a2e33, 0x4a525c, 0x6c747c]);
     this.ring(x, y, z, 9 * scale, 0.45, 0xffa860);
     this.scorch(x, y, z, 3.2 * scale);
     this.renderer.explosionFlash(x, y, z, scale);
