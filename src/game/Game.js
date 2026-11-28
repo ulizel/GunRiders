@@ -36,7 +36,7 @@ import { loadSettings, saveSettings } from '../config.js';
 
 export const TICK = 1 / 60;
 /** Online-play revision of this file; must equal NET_PROTOCOL in src/net/config.js (stale-cache check). */
-export const NET_PROTOCOL = 2;
+export const NET_PROTOCOL = 3;
 const PHYSICS_SUBSTEPS = 2;
 
 export class Game {

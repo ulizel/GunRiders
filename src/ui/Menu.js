@@ -101,10 +101,12 @@ export class Menu {
           <div><small>DAMAGE</small><b>${r.damage}</b></div>
           <div><small>TIME</small><b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></div>
         </div>
-        ${this.game.net ? '' : '<button class="btn primary" data-a="again">RIDE AGAIN</button>'}
+        ${!this.game.net ? '<button class="btn primary" data-a="again">RIDE AGAIN</button>'
+          : this.game.net.client ? '<p class="tip">Waiting for the host to start a rematch…</p>'
+          : '<button class="btn primary" data-a="rematch">REMATCH</button>'}
         <button class="btn ghost" data-a="title">MAIN MENU</button>
       </div>`;
-    this.wire({ again: () => { this.hide(); this.game.startMatch(this.vehicleId); }, title: () => this.game.quitToTitle() });
+    this.wire({ again: () => { this.hide(); this.game.startMatch(this.vehicleId); }, rematch: () => { this.hide(); this.game.net?.rematch(); }, title: () => this.game.quitToTitle() });
   }
 
   showPause() {

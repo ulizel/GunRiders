@@ -89,7 +89,7 @@ loaded only when the MULTIPLAYER screen is opened.
 
 The host picks the arena on the title screen, opens MULTIPLAYER → CREATE ROOM, and presses START MATCH once
 riders have joined (bots optionally fill the rest). Guests send inputs; the host runs the match and streams state.
-No client-side prediction yet, so guests feel their own round-trip latency.
+Guests predict their own car locally (instant response) and reconcile with the host; REMATCH on the results screen restarts with the same room.
 
 Connection troubleshooting: open [`net-test.html`](https://ulizel.github.io/GunRiders/net-test.html) on each device
 (*Check network*, then *Host* / *Join*) — it logs every step and the exact error.

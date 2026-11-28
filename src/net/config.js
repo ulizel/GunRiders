@@ -8,7 +8,7 @@
 // Bump together with NET_PROTOCOL in src/game/Game.js and src/game/Match.js whenever online play
 // changes. Browsers may keep old copies of some files for a while after a deploy; a mismatch means
 // this page mixes versions (fixed by refreshing them), or host and guest run different versions.
-export const NET_PROTOCOL = 2;
+export const NET_PROTOCOL = 3;
 
 export const MAX_HUMANS = 4;
 export const CONNECT_TIMEOUT = 15000; // ms for a peer link to open before we call it failed

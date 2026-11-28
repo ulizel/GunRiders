@@ -11,9 +11,12 @@ import { MOVES } from '../weapons/EnergyMoves.js';
 import { BotController } from '../controllers/BotController.js';
 import { RULES } from '../game/Match.js';
 import { wrapAngle } from '../util/math.js';
+import { resolveStatic } from '../physics/contacts.js';
 
 const SNAP_EVERY = 3;    // host ticks per snapshot (60 Hz / 3 = 20 Hz)
-const INPUT_EVERY = 2;   // guest ticks per input packet (30 Hz)
+const INPUT_EVERY = 1;   // guest ticks per input packet (60 Hz: keeps host and prediction in step)
+const SUBSTEPS = 2;      // same as Game's physics substeps
+const SNAP_DIST = 4;     // m of prediction error that is snapped instead of blended
 const TAPS = ['use', 'prev', 'next', 'ultimate'];
 const GUEST_PALETTES = [
   { body: 0x00c5b3, accent: 0x1b1d21, glow: 0x7ff5e8 },
@@ -60,6 +63,8 @@ export class HostNet {
   /** Start an online match from the host's current arena / mood. */
   start({ bots = true } = {}) {
     const game = this.game, s = this.s;
+    this.opts = { bots };
+    this.slots = new Map();
     const guests = [...s.peers.values()].filter((p) => p.link?.state === 'open');
     s.locked = true;
     game.startMatch('emberjack', (match, local) => {
@@ -82,6 +87,32 @@ export class HostNet {
       s.send(peer, { t: 'start', arena: game.arenaId, mood: game.settings.mood, you: p.vehicle.id, roster });
     }
     this.hook();
+    if (!this.sessionHooked) this.hookSession();
+  }
+
+  /** Same room, same settings, everyone still connected (results screen REMATCH). */
+  rematch() { this.unhook(); this.start(this.opts); }
+
+  unhook() {
+    for (const off of this.offs) off?.();
+    this.offs = [];
+    this.unpatch?.(); this.unpatch = null;
+  }
+
+  hookSession() {
+    const game = this.game, s = this.s;
+    this.sessionHooked = true;
+    s.on('message', (from, m) => { if (m.t === 'in') { const p = this.slots.get(from); if (p && (!p.controller.input || m.seq > p.controller.input.seq)) p.controller.input = m; } });
+    // A guest who drops out mid-match is handed to a bot
+    s.on('peers', () => {
+      for (const [peer, p] of this.slots) {
+        const link = s.peers.get(peer)?.link;
+        if ((!link || link.state !== 'open') && p.controller instanceof RemoteController) {
+          p.controller = p.vehicle.controller = new BotController(0.5);
+          game.hud.feedLine(`<b>${p.name}</b> disconnected · a bot takes over`);
+        }
+      }
+    });
   }
 
   hook() {
@@ -108,17 +139,6 @@ export class HostNet {
       s.send(null, { t: 'b', o: owner.id, p: [x, y, z, dx, dz, speed].map(r2) }, 'fast');
     };
     this.unpatch = () => { pr.spawn = spawn; pr.bullet = bullet; };
-    s.on('message', (from, m) => { if (m.t === 'in') { const p = this.slots.get(from); if (p) p.controller.input = m; } });
-    // A guest who drops out mid-match is handed to a bot
-    s.on('peers', () => {
-      for (const [peer, p] of this.slots) {
-        const link = s.peers.get(peer)?.link;
-        if ((!link || link.state !== 'open') && p.controller instanceof RemoteController) {
-          p.controller = p.vehicle.controller = new BotController(0.5);
-          game.hud.feedLine(`<b>${p.name}</b> disconnected · a bot takes over`);
-        }
-      }
-    });
   }
 
   afterTick() {
@@ -129,7 +149,8 @@ export class HostNet {
       const f = (x.alive ? 1 : 0) | (b.boosting ? 2 : 0) | (b.drifting ? 4 : 0) | (b.grounded ? 8 : 0) | (x.primary.overheated ? 16 : 0);
       return [x.id, r2(b.x), r2(b.y), r2(b.z), r2(b.h), r2(b.vx), r2(b.vy), r2(b.vz), r2(b.w), r2(x.health), f,
         Math.round(x.energy.energy), r2(x.shield), r2(x.frozen), r2(x.primary.heat), r2(x.ultimate.charge), x.loadout.selected || '',
-        a.seekers || 0, a.power || 0, a.ricochet || 0, r2(b.boostMeter), r2(x.invuln)];
+        a.seekers || 0, a.power || 0, a.ricochet || 0, r2(b.boostMeter), r2(x.invuln),
+        x.controller?.input?.seq || 0]; // [22] last guest input applied (prediction ack)
     });
     const pk = g.pickups.items.map((p) => (p.active ? 1 : 0)).join('');
     const pl = m.players.map((p) => [p.vehicle.id, p.lives, p.out ? 1 : 0, p.kills, p.gone ? 1 : 0]);
@@ -137,8 +158,7 @@ export class HostNet {
   }
 
   end() {
-    for (const off of this.offs) off?.();
-    this.unpatch?.();
+    this.unhook();
     import('./NetMenu.js').then((m) => m.leave());
   }
 }
@@ -153,10 +173,16 @@ export class ClientNet {
     this.taps = { use: 0, prev: 0, next: 0, ultimate: 0 };
     this.mv = [0, null];
     this.was = {};
+    this.seq = 0;
+    this.history = [];   // own inputs not yet confirmed by the host: { seq, c }
+    this.s.on('message', (from, msg) => this.onMessage(msg));
+    this.s.on('closed', (why) => { if (this.game.net === this) { this.game.quitToTitle(); this.game.menu.showMultiplayer('', why); } });
   }
 
   start(m) {
     const game = this.game;
+    this.snaps = []; this.history = []; this.fresh = false;
+    game.menu.hide();
     if (game.arenaId !== m.arena) game.switchArena(m.arena);
     if (m.mood && game.arena.def.moods[m.mood]) game.setMood(m.mood);
     game.startMatch('emberjack', (match, local) => {
@@ -169,8 +195,6 @@ export class ClientNet {
     });
     game.net = this;
     this.byId = new Map(game.match.players.map((p) => [p.vehicle.id, p]));
-    this.s.on('message', (from, msg) => this.onMessage(msg));
-    this.s.on('closed', (why) => { if (this.game.net === this) { this.game.quitToTitle(); this.game.menu.showMultiplayer('', why); } });
   }
 
   veh(id) { return this.byId.get(id)?.vehicle || null; }
@@ -178,7 +202,8 @@ export class ClientNet {
   onMessage(m) {
     const g = this.game, fx = g.effects, ev = g.events;
     switch (m.t) {
-      case 's': this.snaps.push({ ...m, at: performance.now() }); if (this.snaps.length > 2) this.snaps.shift(); break;
+      case 'start': this.start(m); break; // rematch
+      case 's': this.snaps.push({ ...m, at: performance.now() }); if (this.snaps.length > 2) this.snaps.shift(); this.fresh = true; break;
       case 'b': { const o = this.veh(m.o); if (!o) break; const [x, y, z, dx, dz, sp] = m.p; g.projectiles.bullet(o, x, y, z, dx, dz, sp, 0); g.audio.play('gun', { x, z }, o.isLocal ? 0.9 : 0.5); break; }
       case 'shot': {
         const o = this.veh(m.o); if (!o) break;
@@ -223,6 +248,7 @@ export class ClientNet {
     const me = g.local;
     if (me && g.localController) this.sendInput(g.localController, me);
     this.applySnapshots(dt);
+    if (me) this.predict(me, dt);
     g.projectiles.update(dt);
     g.hazards.update(dt, g.time);
     g.props.update(dt);
@@ -239,9 +265,12 @@ export class ClientNet {
     for (const k of TAPS) { if (c[k] && !this.was[k]) { this.taps[k]++; tapped = true; } this.was[k] = c[k]; }
     if (c.move && c.move !== this.was.move) { this.mv = [this.mv[0] + 1, c.move]; tapped = true; }
     this.was.move = c.move;
+    const seq = ++this.seq;
+    this.history.push({ seq, c: { ...c } });
+    if (this.history.length > 180) this.history.shift();
     if (!tapped && ++this.ticks % INPUT_EVERY) return;
     this.s.send(null, {
-      t: 'in', th: r2(c.throttle), st: r2(c.steer), b: (c.handbrake ? 1 : 0) | (c.boost ? 2 : 0) | (c.fire ? 4 : 0), tap: { ...this.taps }, mv: this.mv,
+      t: 'in', seq, th: r2(c.throttle), st: r2(c.steer), b: (c.handbrake ? 1 : 0) | (c.boost ? 2 : 0) | (c.fire ? 4 : 0), tap: { ...this.taps }, mv: this.mv,
     }, 'fast');
   }
 
@@ -257,26 +286,32 @@ export class ClientNet {
       const v = this.veh(r[0]);
       if (!v) continue;
       const p = prev.get(r[0]) || r, body = v.body;
+      const own = v === g.local && v.alive && !!(r[10] & 1);
+      if (own) { if (this.fresh) this.reconcile(v, r); }
+      else {
       v.savePrev();
       const L = (i) => p[i] + (r[i] - p[i]) * t;
       body.x = L(1); body.y = L(2); body.z = L(3);
       body.h = p[4] + wrapAngle(r[4] - p[4]) * t;
       body.vx = r[5]; body.vy = r[6]; body.vz = r[7]; body.w = r[8];
+      }
       const f = r[10];
       const alive = !!(f & 1);
       if (alive && !v.alive) v.spawn(r[1], r[3], r[4]);
       else if (!alive && v.alive) v.wreck();
       v.health = r[9];
-      body.boosting = !!(f & 2); body.drifting = !!(f & 4); body.grounded = !!(f & 8);
+      if (!own) { body.boosting = !!(f & 2); body.drifting = !!(f & 4); body.grounded = !!(f & 8); }
       if (body.boosting && !v.wasBoosting) g.audio.play('boost', body, v.isLocal ? 1 : 0.4);
       v.wasBoosting = body.boosting;
       v.primary.overheated = !!(f & 16);
       v.energy.energy = r[11]; v.shield = r[12]; v.frozen = r[13]; v.primary.heat = r[14]; v.ultimate.charge = r[15];
       v.loadout.selected = r[16] || null;
       v.arsenal.ammo.seekers = r[17]; v.arsenal.ammo.power = r[18]; v.arsenal.ammo.ricochet = r[19];
-      body.boostMeter = r[20]; v.invuln = r[21];
+      if (!own) body.boostMeter = r[20];
+      v.invuln = r[21];
       if (!v.alive) v.wreckTimer += dt;
     }
+    this.fresh = false;
     // match standings + clearing eliminated wrecks
     for (const [id, lives, out, kills, gone] of b.pl) {
       const p = this.byId.get(id);
@@ -291,6 +326,47 @@ export class ClientNet {
       p.active = on; p.group.visible = on;
       if (on) { p.group.scale.setScalar(0.01); p.grow = 0; } else { g.effects.pickupBurst(p.x, 1.2, p.z, p.t.color); g.audio.play('pickup', p, 0.5); p.timer = 1e9; }
     });
+  }
+
+  /** One local physics tick for our own car with this tick's input (no waiting for the host). */
+  predict(v, dt) {
+    const g = this.game;
+    if (!v.alive || g.frozen) return;
+    v.savePrev();
+    this.step(v, dt);
+  }
+
+  step(v, dt) {
+    const g = this.game, h = g.arena.half - 1, b = v.body, sdt = dt / SUBSTEPS;
+    for (let i = 0; i < SUBSTEPS; i++) {
+      v.physicsStep(sdt);
+      resolveStatic(b, g.arena.colliders, null);
+      b.x = Math.max(-h, Math.min(h, b.x)); b.z = Math.max(-h, Math.min(h, b.z));
+    }
+  }
+
+  /**
+   * Host state for our car arrived: rewind to it, replay the inputs the host hasn't applied
+   * yet, then ease toward the result (snap if far off). Other cars never touch this.
+   */
+  reconcile(v, r) {
+    const g = this.game, b = v.body, ack = r[22];
+    const px = b.x, pz = b.z, ph = b.h, py = b.y;
+    while (this.history.length && this.history[0].seq <= ack) this.history.shift();
+    b.x = r[1]; b.y = r[2]; b.z = r[3]; b.h = r[4]; b.vx = r[5]; b.vy = r[6]; b.vz = r[7]; b.w = r[8];
+    b.boostMeter = r[20];
+    if (!g.frozen) {
+      const live = v.controls, dt = 1 / 60;
+      for (const hst of this.history) { v.controls = hst.c; this.step(v, dt); }
+      v.controls = live;
+    }
+    const err = Math.hypot(b.x - px, b.z - pz);
+    if (err < SNAP_DIST) {
+      // keep most of what the player sees; drift toward the corrected path
+      const k = 0.3;
+      b.x = px + (b.x - px) * k; b.z = pz + (b.z - pz) * k; b.y = py + (b.y - py) * k;
+      b.h = ph + wrapAngle(b.h - ph) * k;
+    } else v.savePrev(); // big disagreement (respawn, hard hit): jump
   }
 
   end() {
