@@ -1,0 +1,282 @@
+// THE PROVING PIT — Cinderhalt Foundry.
+// A gutted steelworks where the furnaces never cooled. New riders earn their place
+// on the Ashline here, against the Lamplighters' sentry drones.
+
+import * as THREE from 'three';
+import { mat, glow } from '../vehicles/parts.js';
+import { instanced } from '../world/Arena.js';
+import { makeCircle } from '../physics/collision.js';
+
+const HALF = 60;
+
+export default {
+  id: 'provingPit',
+  name: 'THE PROVING PIT',
+  location: 'Cinderhalt Foundry',
+  lore: 'Every rider starts here. The Lamplighters gutted Cinderhalt\'s steelworks and turned it into a qualifying ground — the central crucible still burns, and its floor vents still breathe fire. Survive the sentry drones and the Pit will let you onto the Ashline.',
+  hazardsText: 'Floor vents erupt on a cycle. Red drums explode. The crucible is solid steel.',
+
+  half: HALF,
+  groundExtent: 170,
+  wallHeight: 3.2,
+
+  palette: {
+    sky: 0xffc4a0, groundLight: 0x2a1e1a, hemiIntensity: 0.95,
+    sun: 0xffd0a0, sunIntensity: 2.6, sunDir: [-0.55, 1, 0.42],
+    fog: 0x2b1c17, fogNear: 70, fogFar: 175,
+    outerGround: 0x1d1512,
+  },
+
+  materials: {
+    wall: mat(0x6e655c, { roughness: 0.9, metalness: 0.05 }),
+    wallCap: mat(0x3a3836, { roughness: 0.6, metalness: 0.5 }),
+    stripe: mat(0xe0a72a, { roughness: 0.6 }),
+    steel: mat(0x4f5559, { roughness: 0.45, metalness: 0.7 }),
+    rust: mat(0x7a4330, { roughness: 0.8, metalness: 0.3 }),
+    concrete: mat(0x8a8178, { roughness: 0.95, metalness: 0 }),
+    pillar: mat(0x5c5753, { roughness: 0.7, metalness: 0.4 }),
+    ramp: mat(0x5d6266, { roughness: 0.5, metalness: 0.6 }),
+    rampLip: glow(0xffa53a, 2.5),
+  },
+
+  // Launch ramps: (x,z) is the low edge center; rot is the heading of the climb.
+  ramps: [
+    { x: -44, z: 30, rot: Math.PI / 2, w: 7, l: 11, h: 2.3 },
+    { x: 44, z: -30, rot: -Math.PI / 2, w: 7, l: 11, h: 2.3 },
+    { x: 0, z: 50, rot: Math.PI, w: 8, l: 11, h: 2.1 },
+    { x: 0, z: -50, rot: 0, w: 8, l: 11, h: 2.1 },
+  ],
+
+  // Static cover (solid)
+  blocks: [
+    // L-shaped steel walls in each quadrant
+    { x: -32, z: -32, w: 14, d: 1.6, h: 2.6, mat: 'steel' }, { x: -38.2, z: -26, w: 1.6, d: 10.4, h: 2.6, mat: 'steel' },
+    { x: 32, z: 32, w: 14, d: 1.6, h: 2.6, mat: 'steel' }, { x: 38.2, z: 26, w: 1.6, d: 10.4, h: 2.6, mat: 'steel' },
+    { x: 32, z: -32, w: 14, d: 1.6, h: 2.6, mat: 'rust' }, { x: 38.2, z: -38, w: 1.6, d: 10.4, h: 2.6, mat: 'rust' },
+    { x: -32, z: 32, w: 14, d: 1.6, h: 2.6, mat: 'rust' }, { x: -38.2, z: 38, w: 1.6, d: 10.4, h: 2.6, mat: 'rust' },
+    // Slag ingots near the crucible
+    { x: -18, z: 8, w: 5, d: 2.4, h: 1.8, rot: 0.4, mat: 'rust' },
+    { x: 18, z: -8, w: 5, d: 2.4, h: 1.8, rot: 0.4, mat: 'rust' },
+  ],
+  pillars: [
+    { x: -24, z: -6, r: 1.3, h: 7 }, { x: 24, z: 6, r: 1.3, h: 7 },
+    { x: 8, z: -26, r: 1.3, h: 7 }, { x: -8, z: 26, r: 1.3, h: 7 },
+  ],
+
+  props: [
+    // Jersey barriers behind side ramps (jump over them)
+    ...[-3, 0, 3].map((dz) => ({ type: 'barrier', x: -24, z: 30 + dz, rot: Math.PI / 2 })),
+    ...[-3, 0, 3].map((dz) => ({ type: 'barrier', x: 24, z: -30 + dz, rot: Math.PI / 2 })),
+    // Crate stacks in corners
+    ...[[-50, -50], [-47, -52], [-52, -46], [50, 50], [47, 52], [52, 46], [50, -46], [-50, 46], [46, -52], [-46, 52]].map(([x, z]) => ({ type: 'crate', x, z, rot: Math.random() })),
+    ...[[-28, 14], [-30, 16.5], [28, -14], [30, -16.5], [14, 30], [-14, -30], [16.5, 32], [-16.5, -32]].map(([x, z]) => ({ type: 'crate', x, z, rot: Math.random() })),
+    // Explosive drums: near vents and walls (chain-reaction bait)
+    ...[[-9, -9], [9, 9], [-10.5, -7.5], [10.5, 7.5], [-56, 10], [-56, 13], [56, -10], [56, -13], [-26, -46], [26, 46], [42, 18], [-42, -18]].map(([x, z]) => ({ type: 'barrel', x, z })),
+  ],
+
+  hazards: [
+    { type: 'vent', x: 0, z: -15, r: 2.6, period: 9, offset: 0 },
+    { type: 'vent', x: 0, z: 15, r: 2.6, period: 9, offset: 4.5 },
+    { type: 'vent', x: -15, z: 0, r: 2.6, period: 9, offset: 2.2 },
+    { type: 'vent', x: 15, z: 0, r: 2.6, period: 9, offset: 6.7 },
+    { type: 'vent', x: -40, z: 0, r: 2.2, period: 11, offset: 1 },
+    { type: 'vent', x: 40, z: 0, r: 2.2, period: 11, offset: 6.5 },
+  ],
+
+  pickups: [
+    { type: 'repair', x: -50, z: 0 }, { type: 'repair', x: 50, z: 0 },
+    { type: 'seekers', x: -22, z: -22 }, { type: 'seekers', x: 22, z: 22 },
+    { type: 'cell', x: 22, z: -22 }, { type: 'cell', x: -22, z: 22 },
+    { type: 'seekers', x: 0, z: 0 + 32 }, { type: 'repair', x: 0, z: -32 },
+  ],
+
+  spawns: [
+    { x: 0, z: 56, h: Math.PI },
+    { x: 0, z: -56, h: 0 },
+    { x: -52, z: -52, h: Math.PI / 4 },
+    { x: 52, z: 52, h: -Math.PI * 0.75 },
+    { x: 52, z: -52, h: -Math.PI / 4 },
+    { x: -52, z: 52, h: Math.PI * 0.75 },
+    { x: -54, z: 22, h: Math.PI / 2 },
+    { x: 54, z: -22, h: -Math.PI / 2 },
+  ],
+
+  /** Paint the foundry floor onto a canvas. W maps world units to pixels. */
+  paintGround(ctx, size, W, k) {
+    const rnd = mulberry(7);
+    ctx.fillStyle = '#2a201b';
+    ctx.fillRect(0, 0, size, size);
+    // Inner floor
+    const a = W(-HALF), b = W(HALF);
+    ctx.fillStyle = '#5b524b';
+    ctx.fillRect(a, a, b - a, b - a);
+    // Mottled grime: soft-edged blotches so nothing reads as a pattern
+    for (let i = 0; i < 900; i++) {
+      const x = a + rnd() * (b - a), y = a + rnd() * (b - a), r = (1 + rnd() * 6) * k;
+      const dark = rnd() < 0.6;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, dark ? `rgba(28,20,16,${0.06 + rnd() * 0.1})` : `rgba(150,138,124,${0.04 + rnd() * 0.06})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // Fine grit
+    for (let i = 0; i < 9000; i++) {
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(20,15,12,0.25)' : 'rgba(170,160,148,0.12)';
+      ctx.fillRect(a + rnd() * (b - a), a + rnd() * (b - a), 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+    // Floor plates
+    ctx.strokeStyle = 'rgba(20,14,12,0.45)';
+    ctx.lineWidth = Math.max(1, 0.12 * k);
+    for (let v = -HALF; v <= HALF; v += 10) {
+      ctx.beginPath(); ctx.moveTo(W(v), a); ctx.lineTo(W(v), b); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(a, W(v)); ctx.lineTo(b, W(v)); ctx.stroke();
+    }
+    // Oil stains
+    for (let i = 0; i < 40; i++) {
+      const x = W((rnd() - 0.5) * 110), y = W((rnd() - 0.5) * 110), r = (1.5 + rnd() * 4) * k;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(8,6,5,0.55)'); g.addColorStop(1, 'rgba(8,6,5,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    // Scorched ring around the crucible
+    const c = W(0);
+    let g = ctx.createRadialGradient(c, c, 5 * k, c, c, 22 * k);
+    g.addColorStop(0, 'rgba(20,10,6,0.85)'); g.addColorStop(0.4, 'rgba(50,20,8,0.45)'); g.addColorStop(1, 'rgba(40,20,10,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, 22 * k, 0, Math.PI * 2); ctx.fill();
+    // Painted circuit ring + lane arrows
+    ctx.strokeStyle = 'rgba(225,165,45,0.55)';
+    ctx.lineWidth = 0.5 * k;
+    ctx.setLineDash([3 * k, 2 * k]);
+    ctx.beginPath(); ctx.arc(c, c, 30 * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    // Hazard hatching under vents
+    for (const h of this.hazards) {
+      const x = W(h.x), y = W(h.z), r = (h.r + 1.6) * k;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#1b1512'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.strokeStyle = '#d99a26'; ctx.lineWidth = 0.55 * k;
+      for (let s = -r * 2; s < r * 2; s += 1.4 * k) { ctx.beginPath(); ctx.moveTo(x + s, y - r); ctx.lineTo(x + s + r, y + r); ctx.stroke(); }
+      ctx.restore();
+    }
+    // Ramp approach chevrons
+    ctx.fillStyle = 'rgba(225,165,45,0.6)';
+    for (const r of this.ramps) {
+      for (let i = 1; i <= 3; i++) {
+        const d = -i * 2.6;
+        const cx = r.x + Math.sin(r.rot) * d, cz = r.z + Math.cos(r.rot) * d;
+        ctx.save(); ctx.translate(W(cx), W(cz)); ctx.rotate(-r.rot);
+        ctx.beginPath();
+        ctx.moveTo(-2.2 * k, -0.4 * k); ctx.lineTo(0, 0.8 * k); ctx.lineTo(2.2 * k, -0.4 * k);
+        ctx.lineTo(2.2 * k, -1.1 * k); ctx.lineTo(0, 0.1 * k); ctx.lineTo(-2.2 * k, -1.1 * k);
+        ctx.fill(); ctx.restore();
+      }
+    }
+    // Stenciled town name
+    ctx.save();
+    ctx.translate(c, W(42));
+    ctx.fillStyle = 'rgba(230,220,200,0.16)';
+    ctx.font = `900 ${5.5 * k}px Impact, 'Arial Black', sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CINDERHALT', 0, 0);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(c, W(-42));
+    ctx.rotate(Math.PI);
+    ctx.fillStyle = 'rgba(230,220,200,0.16)';
+    ctx.font = `900 ${4 * k}px Impact, 'Arial Black', sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('PROVING PIT', 0, 0);
+    ctx.restore();
+  },
+
+  /** Landmarks and set dressing unique to this arena. */
+  decorate(arena, scene) {
+    const g = arena.group;
+    const M = this.materials;
+    // --- The Crucible: central furnace stack (solid) ---
+    arena.colliders.push(makeCircle(0, 0, 5.6, 30));
+    const crucible = new THREE.Group();
+    g.add(crucible);
+    const shell = mat(0x3b3532, { roughness: 0.6, metalness: 0.6 });
+    const band = glow(0xff6a14, 2.2);
+    const add = (geo, m, y) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.castShadow = true; o.receiveShadow = true; crucible.add(o); return o; };
+    add(new THREE.CylinderGeometry(5.6, 6.2, 2.4, 14), shell, 1.2);
+    add(new THREE.CylinderGeometry(4.8, 5.6, 5, 14), M.rust, 4.9);
+    const b1 = add(new THREE.CylinderGeometry(4.85, 4.85, 0.35, 14), band, 3.4);
+    add(new THREE.CylinderGeometry(3.6, 4.8, 3, 14), shell, 8.9);
+    const b2 = add(new THREE.CylinderGeometry(3.7, 3.7, 0.3, 14), band, 10.6);
+    add(new THREE.CylinderGeometry(3.9, 3.6, 0.9, 14), M.steel, 11.2);
+    const mouth = add(new THREE.CircleGeometry(3.3, 14).rotateX(-Math.PI / 2), glow(0xffa040, 3.5), 11.66);
+    b1.castShadow = b2.castShadow = mouth.castShadow = false;
+    // Support struts
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.7, 7, 0.7), M.steel);
+      s.position.set(Math.cos(a) * 5.9, 3.5, Math.sin(a) * 5.9);
+      s.rotation.z = Math.cos(a) * 0.12; s.rotation.x = -Math.sin(a) * 0.12;
+      s.castShadow = true;
+      crucible.add(s);
+    }
+    const glowLight = new THREE.PointLight(0xff7a2a, 40, 30, 1.4);
+    glowLight.position.set(0, 13, 0);
+    crucible.add(glowLight);
+    arena.animated.push((dt, t, game) => {
+      const f = 0.85 + Math.sin(t * 2.1) * 0.08 + Math.sin(t * 7.3) * 0.05;
+      band.emissiveIntensity = 2.2 * f;
+      glowLight.intensity = 40 * f;
+      if (game && Math.random() < 0.5) game.effects.smokePuff((Math.random() - 0.5) * 3, 12, (Math.random() - 0.5) * 3, true, 2.2);
+      if (game && Math.random() < 0.3) game.effects.fireLick((Math.random() - 0.5) * 2.5, 11.8, (Math.random() - 0.5) * 2.5, 1.6);
+    });
+
+    // --- Outer foundry halls (decor, beyond the walls) ---
+    const hall = mat(0x3d3330, { roughness: 0.85, metalness: 0.2 });
+    const roof = mat(0x2a2422, { roughness: 0.7, metalness: 0.4 });
+    const windows = glow(0xff9a40, 1.6);
+    const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const halls = [], roofs = [], wins = [];
+    const rnd = mulberry(3);
+    for (let side = 0; side < 4; side++) {
+      for (let i = -3; i <= 3; i++) {
+        const along = i * 22 + (rnd() - 0.5) * 6;
+        const out = HALF + 20 + rnd() * 10;
+        const w = 14 + rnd() * 6, d = 12 + rnd() * 8, h = 6 + rnd() * 9;
+        const rot = side % 2 ? Math.PI / 2 : 0;
+        const x = side === 0 ? along : side === 1 ? out : side === 2 ? along : -out;
+        const z = side === 0 ? -out : side === 1 ? along : side === 2 ? out : along;
+        halls.push({ x, z, rot, sx: w, sy: h, sz: d });
+        roofs.push({ x, y: h, z, rot, sx: w + 0.8, sy: 0.6, sz: d + 0.8 });
+        // window strip facing the arena
+        const inward = 0.5 * d + 0.06;
+        const wx = side === 1 ? x - inward : side === 3 ? x + inward : x;
+        const wz = side === 0 ? z + inward : side === 2 ? z - inward : z;
+        wins.push({ x: wx, y: h * 0.55, z: wz, rot, sx: w * 0.8, sy: 0.8, sz: 0.1 });
+      }
+    }
+    instanced(g, unit, hall, halls, { cast: false });
+    instanced(g, unit, roof, roofs, { cast: false });
+    instanced(g, unit, windows, wins, { cast: false, receive: false });
+
+    // Smokestacks with glowing rims
+    const stacks = [[-78, -70], [70, -82], [84, 64], [-70, 80], [-92, 10], [92, -20]];
+    const stackGeo = new THREE.CylinderGeometry(2.2, 3, 36, 10).translate(0, 18, 0);
+    const rimGeo = new THREE.CylinderGeometry(2.3, 2.3, 0.6, 10).translate(0, 36, 0);
+    instanced(g, stackGeo, hall, stacks.map(([x, z]) => ({ x, z })), { cast: false });
+    instanced(g, rimGeo, glow(0xff5a14, 2), stacks.map(([x, z]) => ({ x, z })), { cast: false });
+    arena.animated.push((dt, t, game) => {
+      if (!game) return;
+      for (const [x, z] of stacks) if (Math.random() < 0.25) game.effects.smokePuff(x, 37, z, true, 3.5);
+    });
+  },
+};
+
+/** Deterministic PRNG so the floor looks the same every visit. */
+function mulberry(a) {
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

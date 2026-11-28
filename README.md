@@ -1,0 +1,98 @@
+# GUNRIDERS
+
+Top-down vehicular combat in stylized low-poly 3D. Drive, drift, boost, and blow things up.
+Runs in the browser on desktop and mobile — no build step, no install.
+
+> Nine years after the Blackout, one reactor still hums: the Lantern, deep in Meridian Dam.
+> Its keepers, the Lamplighters, sell its current through the **Ashline** — a circuit of ruined
+> arenas where towns send their riders to fight. Win the season and your town burns bright for a year.
+
+## Play
+
+Open `index.html` through any static web server:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then visit http://localhost:8000. (Opening the file directly with `file://` won't work — ES modules need HTTP.)
+
+**GitHub Pages:** Settings → Pages → Deploy from branch → pick the branch and `/ (root)`. Everything,
+including Three.js, is vendored in the repo, so the game has no runtime CDN dependencies.
+
+### Controls
+
+| Action        | Keyboard          | Gamepad          | Touch                         |
+|---------------|-------------------|------------------|-------------------------------|
+| Drive         | WASD / arrows     | RT / LT, L-stick | Left stick: point where to go |
+| Drift         | Space             | A                | DRIFT                         |
+| Boost         | Shift             | X                | BOOST                         |
+| Autocannon    | J / left click    | RB / B           | FIRE (hold)                   |
+| Ember Mortar  | K / right click   | LB               | MORTAR                        |
+| Seekers       | L / Q             | Y                | SEEK                          |
+| Pause         | Esc / P           | Start            | II                            |
+
+Drifting refills boost. Gunfire bends toward targets in front of you. The mortar arcs over cover.
+
+## Current content
+
+- **EMBERJACK** (Rook Calloway, "The Stoker", from Cinderhalt) — heavy, torquey, loves a long slide.
+  Twin autocannons with a heat gauge; signature **Ember Mortar** lobs a slag shell that bursts into a pool of fire.
+- **The Proving Pit** (Cinderhalt Foundry) — test arena with a central crucible, cycling floor fire-vents,
+  launch ramps, explosive drums, smashable crates and concrete barriers.
+- **Proving Grounds mode** — endless fight against Lamplighter sentry drones. Every 5 wrecks raises the tier
+  (tougher, smarter, more drones).
+- Pickups: Repair, Seeker rockets, Volt Cell (boost refill).
+
+## Architecture
+
+Plain ES modules + Three.js r170 (vendored in `vendor/three`). No bundler, no other dependencies.
+
+```
+src/
+  main.js               boot + WebGL check
+  config.js             global tunables, quality presets, settings persistence
+  game/Game.js          systems owner, fixed-tick simulation, render loop, gameplay authority
+  game/Match.js         mode rules: player slots, spawns, scoring, drone tiers
+  core/                 Renderer (lights, shadows, bloom, auto quality), CameraRig, Input, Audio (synth), events
+  physics/              VehicleBody (arcade dynamics), collision primitives, impulse contacts
+  entities/Vehicle.js   body + procedural model + weapons + health
+  controllers/          LocalController (this device's input), BotController (AI)
+  vehicles/             vehicle definitions (stats, handling, model builder) + registry
+  weapons/              Autocannon, EmberMortar, SeekerLauncher, Projectiles, targeting/aim-assist
+  arenas/               arena definitions (layout, palette, floor painter, landmarks) + registry
+  world/                Arena builder, destructible Props, Hazards (vents, fire pools), Pickups
+  fx/                   Particles (GPU points), Debris, SkidMarks, Decals, Effects facade
+  ui/                   HUD, Menu, TouchControls
+  story/lore.js         shared world text
+```
+
+### Adding content
+
+- **Vehicle:** copy `src/vehicles/emberjack.js`, change stats/physics/model/mounts and `weapons.special`,
+  then register it in `src/vehicles/index.js` (and `PLAYABLE`).
+- **Signature weapon:** add a class to `src/weapons/` with `update(dt, pressed, game)` and a static `def`,
+  register it in `src/weapons/index.js`.
+- **Arena:** copy `src/arenas/provingPit.js` (ramps, blocks, pillars, props, hazards, pickups, spawns,
+  `paintGround`, `decorate`) and register it in `src/arenas/index.js`.
+- **Pickup:** add an entry to `PICKUP_TYPES` in `src/world/Pickups.js`.
+
+### Multiplayer-ready design (networking not implemented yet)
+
+The plan is peer-to-peer over WebRTC with one player as the **authoritative host**, which keeps the game
+compatible with static hosting (only a small signaling step is needed to connect peers).
+
+What's already in place:
+
+- **Controllers drive vehicles.** Every vehicle is driven by a controller that fills the same control intent
+  (`throttle, steer, handbrake, boost, fire, special, rocket`). A future `RemoteController` would fill it from
+  input packets received from a peer; the host simulates everyone with identical physics.
+- **Fixed 60 Hz simulation tick** (`Game.tick`), separate from rendering (vehicles are interpolated between
+  ticks). The host runs `tick()` unchanged; clients would skip it and apply snapshots instead.
+- **Single authority path.** Damage, wrecks, explosions, pickups and scoring only happen inside the tick via
+  `Game.damage / explode / wreck`, `Pickups`, and `Match`, and are announced on the event bus — the natural
+  set of messages for a host to broadcast.
+- **Stable ids + snapshots.** Vehicles have stable `id`s and `Vehicle.snapshot()` returns compact state for
+  host → client sync.
+- **Slots, not "player vs enemies".** `Match` manages player slots (`human` flag + controller), so remote
+  riders join as additional slots on their own teams.
