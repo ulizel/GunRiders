@@ -45,19 +45,20 @@ function showRoom(menu) {
       <h2 class="ptitle">ROOM <span class="ncodebig">${s.code}</span></h2>
       <button class="btn" data-a="copy">COPY INVITE LINK</button>
       <table class="ctl nlist"></table>
-      <p class="tip nstatus">${s.isHost ? 'Waiting for riders to join…' : 'Connected to the room. Linking to host…'}</p>
+      <p class="tip nstatus">${s.isHost ? 'Waiting for riders to join…' : 'Connected to the host.'}</p>
       <button class="btn ghost" data-a="leave">LEAVE</button>
     </div>`;
   const render = () => {
     if (menu.screen !== 'net') return;
     const rows = [{ id: s.id, name: s.name, role: s.role, me: true }, ...s.peers.values()];
     menu.el.querySelector('.nlist').innerHTML = '<tr><th>Rider</th><th></th><th>Link</th><th>Ping</th></tr>' + rows.map((p) => {
-      const l = p.link, st = p.me ? 'you' : l ? (l.state === 'open' ? 'direct' : l.state) : (s.isHost || p.role === 'host' ? 'waiting' : 'via host');
+      const l = p.link, st = p.me ? 'you' : l ? (l.state === 'open' ? (l.route || 'linked') : l.state) : 'via host';
       const ping = l?.rtt.rel != null ? `${Math.round(l.rtt.rel)} / ${Math.round(l.rtt.fast ?? l.rtt.rel)} ms` : '';
       return `<tr><td>${esc(p.name)}</td><td>${p.role === 'host' ? 'HOST' : ''}</td><td>${esc(st)}${l?.error ? ` — ${esc(l.error)}` : ''}</td><td>${ping}</td></tr>`;
     }).join('');
   };
   s.on('peers', render);
+  s.on('status', (t) => { const el = menu.el.querySelector('.nstatus'); if (el) el.textContent = t; });
   s.on('closed', (why) => { if (menu.screen === 'net') { showNetMenu(menu); menu.el.querySelector('.nstatus').textContent = why; } });
   render();
   menu.wire({

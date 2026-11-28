@@ -79,22 +79,16 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
   feedback scaled by severity (flash, directional sparks, body chips, sound, body jolt, camera shake).
 - Pickups (labelled in the world): Repair, Volt Cell (boost + energy refill), the three weapons.
 
-## Multiplayer (in progress: Phase 0, connectivity)
+## Multiplayer (in progress: Phase 0′, connectivity)
 
-Private rooms for up to 4 riders, host-authoritative over WebRTC. The game stays on GitHub Pages; a tiny
-Cloudflare Worker (`server/signaling/`) only introduces browsers to each other, then traffic is peer-to-peer.
-Multiplayer code (`src/net/`) is fetched only when the MULTIPLAYER screen is opened.
+Private rooms for up to 4 riders, host-authoritative over WebRTC, with **no accounts or servers to run**:
+PeerJS's free public cloud introduces the browsers (`0.peerjs.com`) and provides a free TURN relay for networks
+that block direct links. Open MULTIPLAYER → CREATE ROOM, share the 5-letter code or invite link, others JOIN.
+Game data then flows peer-to-peer. PeerJS is bundled in `vendor/peerjs/` and, like all of `src/net/`, is
+loaded only when the MULTIPLAYER screen is opened.
 
-**One-time setup** (free Cloudflare account):
-1. Cloudflare dashboard → *My Profile → API Tokens → Create Token* → template **Edit Cloudflare Workers**. Copy the token.
-2. Copy your **Account ID** (dashboard → *Workers & Pages*, right sidebar).
-3. GitHub repo → *Settings → Secrets and variables → Actions* → add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-4. Run the *Deploy signaling Worker* workflow (Actions tab). Its summary shows the Worker URL
-   (`https://gunriders-signal.<you>.workers.dev`); put it in `DEFAULT_SIGNAL_URL` in `src/net/config.js`.
-5. Optional, for players on strict mobile/corporate networks: Cloudflare dashboard → *Realtime → TURN* → create a
-   TURN key, then add secrets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` and re-run the workflow.
-
-Local testing: `npx wrangler dev` in `server/signaling`, then open the game with `?signal=http://127.0.0.1:8787`.
+Testing hooks: `?relay=1` forces connections through the TURN relay (the room list shows *local / direct /
+relay* per link); `?peer=localhost:9000` uses a local PeerServer (`npx peer --port 9000`) instead of the cloud.
 
 ## Architecture
 
@@ -124,7 +118,7 @@ src/
   game/Game.js          systems owner, fixed-tick simulation, render loop, gameplay authority
   game/Match.js         mode rules: player slots, lives, eliminations, spawns, results
   ultra/                opt-in Ultra graphics extension (lazy-loaded): Ultra, HeatBlurEffect
-  net/                  multiplayer (lazy-loaded): Session (signaling + WebRTC links), NetMenu, protocol limits
+  net/                  multiplayer (lazy-loaded): Session (PeerJS rooms + WebRTC links), NetMenu, protocol limits
   core/                 Renderer (lights, IBL, post stack, moods, auto quality), GradeEffect,
                         CameraRig, Input, Audio (synth), events
   physics/              VehicleBody (arcade dynamics), collision primitives, impulse contacts

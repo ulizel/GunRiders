@@ -1,16 +1,23 @@
-// Where the signaling Worker lives (server/signaling). Set once after the first deploy.
-// Override for testing with ?signal=<url> (remembered in localStorage) — handy for `wrangler dev`.
-export const DEFAULT_SIGNAL_URL = '';
-
-export function signalUrl() {
-  try {
-    const q = new URLSearchParams(location.search).get('signal');
-    if (q) localStorage.setItem('gunriders.signal', q);
-    return (q || localStorage.getItem('gunriders.signal') || DEFAULT_SIGNAL_URL).replace(/\/$/, '');
-  } catch {
-    return DEFAULT_SIGNAL_URL;
-  }
-}
+// Multiplayer connection settings. Uses the free public PeerJS cloud (signaling at 0.peerjs.com,
+// relay at *.turn.peerjs.com): no accounts, keys or servers to run.
+//
+// Test hooks (URL parameters, never needed by players):
+//   ?peer=localhost:9000   use a local PeerServer (`npx peer --port 9000`) instead of the cloud
+//   ?relay=1               force every connection through the TURN relay (to verify it works)
 
 export const MAX_HUMANS = 4;
 export const CONNECT_TIMEOUT = 15000; // ms for a peer link to open before we call it failed
+export const ID_PREFIX = 'gunriders-v1-'; // room code -> host peer id on the public server
+
+export function peerOptions() {
+  const q = new URLSearchParams(location.search);
+  const opts = { debug: 0 };
+  const local = q.get('peer');
+  if (local) {
+    const [host, port] = local.split(':');
+    Object.assign(opts, { host, port: +port || 9000, path: '/', secure: false });
+  }
+  return opts;
+}
+
+export const forceRelay = () => new URLSearchParams(location.search).get('relay') === '1';
