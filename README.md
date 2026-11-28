@@ -28,14 +28,14 @@ no runtime CDN dependencies.
 | Drive         | WASD                | RT / LT, L-stick | Stick: point where to go      |
 | Drift / pivot | Space               | A                | DRIFT (auto on sharp turns)   |
 | Boost         | Shift               | X                | BOOST                         |
-| Guns          | J / left click      | RB               | FIRE                          |
-| Use item      | K / right click     | LB               | USE                           |
+| Guns          | Left click / C      | RB               | FIRE                          |
+| Use item      | R / right click     | LB               | USE                           |
 | Switch item   | Q / E / mouse wheel | D-pad ◀ ▶        | ◀ ▶                           |
 | Ultimate      | F                   | Y                | ULT                           |
 | Pause         | Esc                 | Start            | II                            |
 
 **Items** are one list: the pickup weapons you carry plus the four energy moves (Freeze, Shield, Jump,
-Mine). Switch with Q/E, use with K. A weapon you pick up is selected automatically. The HUD always shows
+Mine). Switch with Q/E, use with R. Every key sits around WASD; the mouse fires. A weapon you pick up is selected automatically. The HUD always shows
 the key for every action in the notation of the input you're using.
 
 Handbrake + steer at speed is the fastest way to turn (a 180° in about a second); at low speed it pivots on the spot.

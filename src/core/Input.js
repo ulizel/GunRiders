@@ -13,8 +13,9 @@ const KEYS = {
   right: ['KeyD', 'ArrowRight'],
   handbrake: ['Space'],
   boost: ['ShiftLeft', 'ShiftRight'],
-  fire: ['KeyJ'],
-  use: ['KeyK'],
+  // Everything sits around WASD so the left hand never moves; the mouse covers guns / use.
+  fire: ['KeyC'],
+  use: ['KeyR'],
   prev: ['KeyQ'],
   next: ['KeyE'],
   ultimate: ['KeyF'],

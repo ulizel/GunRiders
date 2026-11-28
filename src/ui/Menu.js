@@ -146,8 +146,8 @@ export class Menu {
           <tr><td>Drive</td><td>W A S D</td><td>RT / LT · stick</td><td>Stick: point where to go</td></tr>
           <tr><td>Drift</td><td>Space</td><td>A</td><td>DRIFT (auto on sharp turns)</td></tr>
           <tr><td>Boost</td><td>Shift</td><td>X</td><td>BOOST</td></tr>
-          <tr><td>Guns</td><td>J · left click</td><td>RB</td><td>FIRE</td></tr>
-          <tr><td>Use item</td><td>K · right click</td><td>LB</td><td>USE</td></tr>
+          <tr><td>Guns</td><td>Left click · C</td><td>RB</td><td>FIRE</td></tr>
+          <tr><td>Use item</td><td>R · right click</td><td>LB</td><td>USE</td></tr>
           <tr><td>Switch item</td><td>Q / E · wheel</td><td>D-pad ◀ ▶</td><td>◀ ▶</td></tr>
           <tr><td>Ultimate</td><td>F</td><td>Y</td><td>ULT</td></tr>
           <tr><td>Pause</td><td>Esc</td><td>Start</td><td>II</td></tr>
