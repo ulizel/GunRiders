@@ -2,7 +2,20 @@
 // menu, so nothing here loads, connects or runs during single-player.
 
 import { Session } from './Session.js';
-import { MAX_HUMANS } from './config.js';
+import { MAX_HUMANS, NET_PROTOCOL } from './config.js';
+import * as GameModule from '../game/Game.js';
+import * as MatchModule from '../game/Match.js';
+
+/** True when this page mixes old cached game files with new multiplayer files. */
+const staleModules = () => GameModule.NET_PROTOCOL !== NET_PROTOCOL || MatchModule.NET_PROTOCOL !== NET_PROTOCOL;
+
+/** Re-download every file this page loaded (bypassing the cache), then reload once. */
+async function refreshAndReload() {
+  const urls = [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)]
+    .filter((u) => u.startsWith(location.origin));
+  await Promise.allSettled([...new Set(urls)].map((u) => fetch(u, { cache: 'reload' })));
+  location.reload();
+}
 
 let session = null;
 
@@ -11,6 +24,18 @@ const savedName = () => { try { return localStorage.getItem('gunriders.name') ||
 
 export function showNetMenu(menu, joinCode = '', notice = '') {
   leave();
+  if (staleModules()) {
+    let tried = false; try { tried = sessionStorage.getItem('gunriders.refreshed') === '1'; sessionStorage.setItem('gunriders.refreshed', '1'); } catch { /* storage off */ }
+    menu.screen = 'net';
+    menu.el.className = 'menu show pause';
+    menu.el.innerHTML = `<div class="panel net"><h2 class="ptitle">MULTIPLAYER</h2><p class="tip nstatus">${tried
+      ? 'This browser is still serving an older copy of the game. Please close the tab and open the link again.'
+      : 'Updating game files…'}</p><button class="btn ghost" data-a="back">BACK</button></div>`;
+    menu.wire({ back: () => menu.showTitle() });
+    if (!tried) refreshAndReload(); // the #join link survives the reload, so guests land back here
+    return;
+  }
+  try { sessionStorage.removeItem('gunriders.refreshed'); } catch { /* storage off */ }
   menu.screen = 'net';
   menu.el.className = 'menu show pause';
   menu.el.innerHTML = `

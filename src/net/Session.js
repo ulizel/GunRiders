@@ -10,7 +10,7 @@
 // Lives only while the Multiplayer screen or a network match is active; close() releases
 // everything (data channels, peer connections, the signaling socket, timers).
 
-import { ID_PREFIX, CONNECT_TIMEOUT, MAX_HUMANS, peerOptions, forceRelay } from './config.js';
+import { ID_PREFIX, CONNECT_TIMEOUT, MAX_HUMANS, NET_PROTOCOL, peerOptions, forceRelay } from './config.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 export const newRoomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => ALPHABET[b % ALPHABET.length]).join('');
@@ -85,7 +85,7 @@ export class Session {
     code = code.trim().toUpperCase();
     try { await this.openPeer(null); } catch (e) { throw new Error(explain(e)); }
     this.code = code; this.role = 'guest'; this.hostId = ID_PREFIX + code;
-    const conn = this.peer.connect(this.hostId, { label: 'rel', reliable: true, serialization: 'raw', metadata: { name: this.name } });
+    const conn = this.peer.connect(this.hostId, { label: 'rel', reliable: true, serialization: 'raw', metadata: { name: this.name, proto: NET_PROTOCOL } });
     const host = { id: this.hostId, name: 'HOST', role: 'host' };
     this.peers.set(host.id, host);
     host.link = new Link(this, host.id, conn);
@@ -106,11 +106,12 @@ export class Session {
   accept(conn) {
     if (this.closed) return conn.close();
     const name = String(conn.metadata?.name || 'RIDER').slice(0, 14);
-    const full = this.locked || this.peers.size >= MAX_HUMANS - 1;
+    const version = conn.metadata?.proto !== NET_PROTOCOL;
+    const full = version || this.locked || this.peers.size >= MAX_HUMANS - 1;
     const p = { id: conn.peer, name, role: 'guest' };
     if (!full) this.peers.set(p.id, p);
     const link = new Link(this, p.id, conn);
-    if (full) { link.onOpen = () => { link.send({ t: 'refuse', reason: this.locked ? 'started' : 'full' }); setTimeout(() => link.close(), 500); }; return; }
+    if (full) { link.onOpen = () => { link.send({ t: 'refuse', reason: version ? 'version' : this.locked ? 'started' : 'full' }); setTimeout(() => link.close(), 500); }; return; }
     p.link = link;
     link.onOpen = () => { link.send({ t: 'welcome', id: p.id }); this.sendRoster(); };
     this.emit('peers');
@@ -125,7 +126,7 @@ export class Session {
   /** Control messages handled by the session itself; everything else goes to listeners. */
   onControl(from, m) {
     if (m.t === 'welcome' && this.joinWait) { const w = this.joinWait; this.joinWait = null; w.resolve(); return true; }
-    if (m.t === 'refuse') { this.joinFailed(m.reason === 'started' ? 'That match has already started' : 'Room is full (4 riders max)'); return true; }
+    if (m.t === 'refuse') { this.joinFailed({ started: 'That match has already started', version: 'The host is running a different game version. Both players: reload the page' }[m.reason] || 'Room is full (4 riders max)'); return true; }
     if (m.t === 'roster' && !this.isHost) {
       const host = this.peers.get(this.hostId);
       for (const id of [...this.peers.keys()]) if (id !== this.hostId) this.peers.delete(id);

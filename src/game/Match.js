@@ -5,6 +5,9 @@
 // "the player" vs "enemies", so remote human riders can join as extra slots later.
 
 import { Vehicle } from '../entities/Vehicle.js';
+
+/** Online-play revision of this file; must equal NET_PROTOCOL in src/net/config.js (stale-cache check). */
+export const NET_PROTOCOL = 2;
 import { BotController } from '../controllers/BotController.js';
 import { VEHICLES } from '../vehicles/index.js';
 
