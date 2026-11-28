@@ -8,15 +8,23 @@ export class EmberBarrage {
   static def = {
     name: 'EMBER BARRAGE',
     description: 'Ultimate: a volley of slag shells onto every nearby rival.',
-    shells: 5,
-    interval: 0.18,      // seconds between shells
-    range: 60,
-    passive: 1 / 80,     // charge per second just by surviving (full in 80 s)
-    perDamage: 1 / 150,  // charge per point of damage dealt
-    perWreck: 0.3,
-    perDrift: 0.04,      // per second of committed drift
-    blast: { radius: 5.5, damage: 32, force: 14, lift: 9, scale: 1.2 },
-    firePool: { radius: 3.2, duration: 4, dps: 12 },
+    // Charge: earned mainly by wrecking rivals (~2-3 wrecks), a trickle from hits,
+    // almost nothing for just surviving.
+    passive: 1 / 400,    // per second alive (a full meter only after ~7 min of nothing)
+    perDamage: 1 / 1500, // per point of damage dealt: a full kill's worth of hits ≈ +0.07-0.1
+    perWreck: 0.34,      // per rival wrecked: 3 wrecks fill it, 2 wrecks + steady hits do too
+    perDrift: 1 / 200,   // per second of committed drift (style bonus, not a charging method)
+    // Potency: rare, so each volley decides fights. Up to 4 targets, 6 shells.
+    shells: 6,
+    interval: 0.16,      // seconds between shells
+    range: 70,
+    targets: 4,
+    lead: 0.75,          // fraction of the target's motion that is led: turning or braking still dodges
+    scatter: 4.5,        // m of random spread per shell
+    // A centered shell (~48) + falloff splash: 2-3 hits wreck a full-health rider; a dodge
+    // that leaves only splash and the pool costs ~30-50.
+    blast: { radius: 7, damage: 48, force: 18, lift: 11, scale: 1.55 },
+    firePool: { radius: 3.8, duration: 5, dps: 18 },
   };
 
   constructor(vehicle) {
@@ -59,10 +67,10 @@ export class EmberBarrage {
       .map((o) => ({ o, d: Math.hypot(o.body.x - v.body.x, o.body.z - v.body.z) }))
       .filter((t) => t.d < this.d.range)
       .sort((a, b) => a.d - b.d)
-      .slice(0, 3)
+      .slice(0, this.d.targets)
       .map((t) => t.o);
     game.events.emit('ultimate:used', { vehicle: v });
-    if (v.isLocal) game.effects.shake(0.3);
+    if (v.isLocal) game.effects.shake(0.4);
   }
 
   fireShell(game, i) {
@@ -75,11 +83,11 @@ export class EmberBarrage {
     if (t && t.alive) {
       const tb = t.body, ft = T(Math.hypot(tb.x - o.x, tb.z - o.z));
       // lead the target and scatter a little so the volley blankets the area
-      tx = tb.x + tb.vx * ft * 0.9 + (Math.random() - 0.5) * 4;
-      tz = tb.z + tb.vz * ft * 0.9 + (Math.random() - 0.5) * 4;
+      tx = tb.x + tb.vx * ft * d.lead + (Math.random() - 0.5) * d.scatter;
+      tz = tb.z + tb.vz * ft * d.lead + (Math.random() - 0.5) * d.scatter;
       ty = tb.y;
     } else {
-      const ahead = 16 + i * 5, spread = (i - 2) * 0.25;
+      const ahead = 16 + i * 5, spread = (i - (d.shells - 1) / 2) * 0.22;
       tx = b.x + Math.sin(b.h + spread) * ahead; tz = b.z + Math.cos(b.h + spread) * ahead;
       ty = game.arena.heightAt(tx, tz);
     }
