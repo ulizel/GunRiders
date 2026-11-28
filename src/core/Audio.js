@@ -153,5 +153,8 @@ export class Audio {
   sfx_ricochet(t, v) { this.tone(t, 0.12, 0.25 * v, 'square', 1400, 2400); }
   sfx_win(t, v) { [523, 659, 784, 1046].forEach((f, i) => this.tone(t + i * 0.12, 0.3, 0.25 * v, 'triangle', f, f)); }
   sfx_lose(t, v) { [392, 311, 261].forEach((f, i) => this.tone(t + i * 0.18, 0.4, 0.25 * v, 'triangle', f, f * 0.98)); }
+  sfx_switch(t, v) { this.tone(t, 0.05, 0.16 * v, 'square', 740, 760); this.tone(t + 0.055, 0.08, 0.16 * v, 'square', 1180, 1240); }
+  sfx_clank(t, v) { this.tone(t, 0.12, 0.35 * v, 'square', 420, 140); this.noiseBurst(t, 0.1, 0.35 * v, 'bandpass', 2200, 800, 2); }
+  sfx_crunch(t, v) { this.noiseBurst(t, 0.3, 0.7 * v, 'lowpass', 2600, 200); this.tone(t, 0.22, 0.6 * v, 'sine', 140, 38); this.tone(t, 0.08, 0.3 * v, 'square', 260, 90); }
   sfx_ui(t, v) { this.tone(t, 0.06, 0.15 * v, 'triangle', 700, 900); }
 }

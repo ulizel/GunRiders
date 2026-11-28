@@ -65,6 +65,7 @@ export class Vehicle {
     this.invuln = 0;
     this.hitFlash = 0;
     this.recoil = 0;
+    this.jolt = 0; // body shake from hits (0..1), decays fast
     this.wreckTimer = 0;
     this.lastAttacker = null;
     this.lastAttackTime = 0;
@@ -126,7 +127,7 @@ export class Vehicle {
     if (!this.alive || this.invuln > 0) return 0;
     if (this.shield > 0) { this.shieldHit = 1; return 0; }
     this.health -= amount;
-    this.hitFlash = 1;
+    // flash strength is set by Effects.hitReaction, scaled to the hit
     if (source && source !== this) { this.lastAttacker = source; this.lastAttackTime = this.game.time; }
     if (this.health <= 0) { this.health = 0; return -1; }
     return amount;
@@ -261,6 +262,15 @@ export class Vehicle {
     this.pitch = k ? damp(this.pitch, slope + squat, 10, dt) : slope;
     m.chassis.rotation.set(this.pitch, 0, this.roll);
     m.chassis.position.z = -this.recoil * 0.06;
+    // Hit jolt: a quick, decaying shudder of the body (wheels stay planted)
+    if (this.jolt > 0.01) {
+      const j = this.jolt * this.jolt, t = this.game.time * 70;
+      m.chassis.position.x = Math.sin(t) * 0.14 * j;
+      m.chassis.position.y = Math.abs(Math.sin(t * 1.3)) * 0.1 * j;
+      m.chassis.rotation.z += Math.sin(t * 0.9) * 0.08 * j;
+      m.chassis.rotation.x += Math.cos(t * 1.1) * 0.05 * j;
+      this.jolt *= Math.exp(-(dt || 0) * 9);
+    } else { m.chassis.position.x = 0; m.chassis.position.y = 0; }
     if (!this.alive) m.chassis.rotation.z += this.wreckTimer * 0.3;
 
     // Wheels: spin by forward speed, front wheels steer

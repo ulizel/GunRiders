@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { Minimap } from './Minimap.js';
+import { CombatText } from './CombatText.js';
 import { KEY_HINTS, hintLine, pressFor } from './keyHints.js';
 
 const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
@@ -55,6 +56,7 @@ export class HUD {
       big: q('.center .big'), sub: q('.center .sub'), toast: q('.toast'), vignette: q('.vignette'), markers: q('.markers'), hint: q('.hint'),
     };
     this.minimap = new Minimap(el);
+    this.combatText = new CombatText(el, game);
     this.cache = {};
     this.markers = new Map();
     this.hpTrail = 1;
@@ -99,6 +101,7 @@ export class HUD {
   reset() {
     this.el.classList.remove('hidden');
     this.$.feed.innerHTML = '';
+    this.combatText.clear();
     for (const m of this.markers.values()) m.el.remove();
     this.markers.clear();
     this.cache = {};
@@ -193,6 +196,7 @@ export class HUD {
     this.updateMarkers(dt);
     this.updateReticle();
     this.updateLabels();
+    this.combatText.update(dt);
     this.minimap.draw(g);
   }
 

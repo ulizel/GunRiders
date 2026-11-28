@@ -269,3 +269,20 @@ kbd { display: inline-block; min-width: 14px; padding: 1px 4px; font-family: var
 .wpn.ult .ready { display: none; position: absolute; right: 0; top: -2px; font-size: 11px; color: var(--fire2); animation: pulse .4s infinite alternate; }
 .wpn.ult.ready .ready { display: block; }
 .wpn.ult.ready .ultbar i { background: var(--fire2); box-shadow: 0 0 10px var(--fire); }
+
+/* ---------- floating combat text ---------- */
+.ftext { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ft { position: absolute; left: 0; top: 0; display: none; will-change: transform; }
+.ft.on { display: block; }
+.ft span { display: block; transform: translate(-50%, -100%); white-space: nowrap; font-family: var(--font); font-style: italic;
+  letter-spacing: .02em; color: #fff; -webkit-text-stroke: 1px rgba(0,0,0,.65);
+  text-shadow: 0 2px 0 #000, 0 0 12px rgba(0,0,0,.35); }
+.ft.sm span { font-size: 13px; }
+.ft.md span { font-size: 18px; }
+.ft.lg span { font-size: 26px; }
+.ft.dealt span { color: #ffd24a; }
+.ft.taken span { color: #ff5a4a; }
+.ft.cold span { color: #a8ecff; }
+.ft.death span { color: #fff; -webkit-text-stroke: 1.5px #b81d12; text-shadow: 0 3px 0 #000, 0 0 18px rgba(255,80,30,.6); }
+.ft.switch span { color: var(--c, #fff); font-style: normal; font-size: 15px; letter-spacing: .14em; padding: 2px 8px;
+  background: rgba(10,10,12,.7); border: 1px solid var(--c, #fff); border-radius: 3px; -webkit-text-stroke: 0; text-shadow: none; }

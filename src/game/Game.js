@@ -47,6 +47,7 @@ export class Game {
     this.audio = new Audio(this.settings);
     this.input = new Input(canvas.parentElement, this.events);
     this.effects = new Effects(this.scene, this.gfx, this.cameraRig, this.audio);
+    this.effects.game = this; // hit reactions may add a tiny hitstop
     this.weather = new Weather(this.effects);
 
     this.time = 0;
@@ -199,9 +200,10 @@ export class Game {
     if (!v.alive || amount <= 0) return;
     if (source && source !== v && source.team === v.team) return; // no friendly fire
     const r = v.applyDamage(amount, source);
-    if (r === 0) return;
+    if (r === 0) { if (v.shield > 0 && amount >= 4) this.events.emit('blocked', { vehicle: v, amount }); return; }
     if (source && source !== v && source.ultimate) source.ultimate.addCharge(amount * source.ultimate.d.perDamage); // aggression charges the ultimate
     this.events.emit('damage', { vehicle: v, amount, source, kind });
+    this.effects.hitReaction(v, amount, kind, source);
     if (r === -1) {
       const recent = this.time - v.lastAttackTime < 5 ? v.lastAttacker : null;
       this.wreck(v, source && source !== v ? source : recent);
@@ -212,6 +214,7 @@ export class Game {
     const b = v.body;
     v.wreck();
     this.effects.explosion(b.x, b.y + 0.5, b.z, 1.7, { debrisColors: [0x1b1715, 0x2a2522, v.model.bodyMaterials[0].color.getHex()] });
+    this.effects.carBurst(v);
     this.explode(b.x, b.y, b.z, { radius: 6, damage: 18, force: 12, lift: 6, owner: killer, scale: 0, quiet: true });
     if (v.isLocal || killer?.isLocal) this.hitstop = 0.14;
     if (killer && killer !== v && killer.ultimate) killer.ultimate.addCharge(killer.ultimate.d.perWreck);

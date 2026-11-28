@@ -21,10 +21,10 @@ export default {
     mass: 1500,
     length: 4.3,
     width: 2.2,
-    topSpeed: 34,
-    boostSpeed: 46,
-    accel: 30,
-    boostAccel: 22,
+    topSpeed: 30,         // a touch slower: more deliberate, tactical fights
+    boostSpeed: 41,
+    accel: 27,
+    boostAccel: 20,
     boostDuration: 2.6,  // seconds of continuous boost from a full meter
     boostRegen: 0.06,
     reverseSpeed: 13,

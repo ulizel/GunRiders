@@ -69,6 +69,7 @@ export class Hazards {
             if (!v.launched.has(veh)) {
               v.launched.add(veh);
               b.launch(13);
+              game.events.emit('yeet', { vehicle: veh });
               b.w += (Math.random() - 0.5) * 4;
               if (veh.isLocal) fx.shake(0.4);
             }

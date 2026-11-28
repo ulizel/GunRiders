@@ -210,6 +210,42 @@ export class Effects {
     this.vfx.emit('glow', x + rnd(1.2), y + rnd(0.5), z + rnd(1.8), 0, 0.6, 0, 0.5, 0.5, c.r * 1.5, c.g * 1.5, c.b * 1.5);
   }
 
+  /**
+   * Feedback for a vehicle taking damage, scaled by severity (damage of this one hit):
+   * flash on the car, directional sparks, body chips, tiered sound, body jolt, camera shake.
+   */
+  hitReaction(v, amount, kind, source) {
+    const b = v.body;
+    const s = Math.min(1, amount / 32);                 // 0 = graze, 1 = huge hit
+    v.hitFlash = Math.max(v.hitFlash, 0.25 + 0.75 * s);
+    v.jolt = Math.max(v.jolt, 0.15 + 0.85 * s);
+    const spray = kind === 'bullet' || kind === 'fire' || kind === 'vent';
+    const local = v.isLocal || source?.isLocal;
+    if (local) this.shake(spray ? 0.03 : 0.06 + 0.4 * s, b.x, b.z);
+    if (spray || s < 0.2) return;                       // bullets already spark at the impact point
+    // Direction: away from whoever hit us (or random for blasts without a source)
+    let dx = b.x - (source?.body.x ?? b.x + Math.random() - 0.5), dz = b.z - (source?.body.z ?? b.z + Math.random() - 0.5);
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    this.sparks(b.x - dx, b.y + 1, b.z - dz, dx, dz, 6 + Math.round(18 * s), 9 + 10 * s);
+    this.vfx.emit('flash', b.x - dx * 0.8, b.y + 1.1, b.z - dz * 0.8, 0, 0, 0, 0.08 + 0.06 * s, 2 + 4 * s, 1, 0.9, 0.75);
+    if (s > 0.55) {
+      const c = v.model.bodyMaterials[0].color.getHex();
+      this.debris.burst(b.x, b.y + 1, b.z, this.n(2 + 4 * s), 6 + 6 * s, 0.32, [c, c, 0x1b1d21]);
+    }
+    this.audio.play(s > 0.55 ? 'crunch' : 'clank', b, 0.5 + 0.6 * s);
+    if (s > 0.7 && local && this.game) this.game.hitstop = Math.max(this.game.hitstop, 0.05);
+  }
+
+  /** Extra destruction when a car is wrecked: body panels, wheels and glass fly. */
+  carBurst(v) {
+    const b = v.body, c = v.model.bodyMaterials[0].color.getHex();
+    this.debris.burst(b.x, b.y + 1, b.z, this.n(14), 13, 0.55, [c, c, c, 0x1b1d21, 0x16171a, 0xc9ced4]);
+    this.debris.burst(b.x, b.y + 0.6, b.z, this.n(4), 9, 0.9, [0x16171a]);        // tyres
+    this.sparks(b.x, b.y + 1, b.z, 0, 0, 30, 18);
+    this.ring(b.x, b.y, b.z, 14, 0.6, 0xffd0a0);
+    for (let i = 0; i < this.n(6); i++) this.smokePuff(b.x + rnd(1.5), b.y + 1.5, b.z + rnd(1.5), true, 2.2);
+  }
+
   particleCount() { return this.vfx.count(); }
 
   update(dt) {

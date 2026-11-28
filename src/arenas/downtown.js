@@ -1,4 +1,4 @@
-// CINDERHALT DOWNTOWN — a large street-grid arena (236 m across).
+// CINDERHALT DOWNTOWN — the big street-grid arena (6 x 6 blocks, ~336 m across).
 // The blocks the Lamplighters cut off first. Streets, alleys, parking lots, a foundry
 // yard and the plaza around the dead relay pylon that once carried the Lantern's power.
 
@@ -8,18 +8,30 @@ import { makeCircle } from '../physics/collision.js';
 import { DAY, NIGHT } from './moods.js';
 import { URBAN } from './urbanPalette.js';
 
-const HALF = 118;
-const STREETS = [-100, -50, 0, 50, 100]; // street center lines (both axes)
+// 6 x 6 blocks: big open areas, tight districts and long sight lines along the avenues
+const STREETS = [-150, -100, -50, 0, 50, 100, 150]; // street center lines (both axes)
 const STREET_W = 16;
-const BLOCKS = [-75, -25, 25, 75];       // block centers (both axes)
-const BLOCK = 34;                         // block size between street edges
-const MAX_H = 22;                         // keeps streets visible from the high camera
+const BLOCKS = [-125, -75, -25, 25, 75, 125];          // block centers (both axes)
+const BLOCK = 34;                                      // block size between street edges
+const OUTER = STREETS[STREETS.length - 1] + STREET_W / 2; // outer street edge
+const HALF = OUTER + 10;                               // arena wall (hidden inside the outer building ring)
+const MAX_H = 22;                                      // keeps streets visible from the high camera
 
 const rnd = mulberry(21);
+const A = Math.abs;
+/**
+ * Block roles:
+ *   plaza  center 2x2: open square around the relay pylon
+ *   park   mid-edges: open lawns with hedge cover (open combat)
+ *   maze   inner ring diagonals: 3x3 small buildings with narrow gaps (tight, tactical)
+ *   lot    / yard  corners: parking lot with explosive wrecks / foundry yard with vents
+ *   build  the rest: two buildings split by a drivable alley
+ */
 const kind = (bx, bz) => {
-  if (Math.abs(bx) === 25 && Math.abs(bz) === 25) return 'plaza';
-  if ((bx === -75 && bz === -75) || (bx === 75 && bz === 75)) return 'lot';
-  if ((bx === 75 && bz === -75) || (bx === -75 && bz === 75)) return 'yard';
+  if (A(bx) === 25 && A(bz) === 25) return 'plaza';
+  if ((A(bx) === 125 && A(bz) === 25) || (A(bx) === 25 && A(bz) === 125)) return 'park';
+  if (A(bx) === 75 && A(bz) === 75) return 'maze';
+  if (A(bx) === 125 && A(bz) === 125) return bx * bz > 0 ? 'lot' : 'yard';
   return 'build';
 };
 const TINTS = URBAN.wallVariants;
@@ -29,6 +41,8 @@ const tint = () => TINTS[(rnd() * TINTS.length) | 0];
 const buildings = [];
 const props = [];
 const hazards = [];
+const blocks = [];
+const ramps = [];
 let alleyAlt = 0;
 for (const bx of BLOCKS) {
   for (const bz of BLOCKS) {
@@ -45,9 +59,29 @@ for (const bx of BLOCKS) {
           ? { x: bx, z: bz + off, w: inner, d: depth, h, color: tint() }
           : { x: bx + off, z: bz, w: depth, d: inner, h, color: tint() });
       }
-      // dumpster-ish crates and a drum in the alley
       props.push({ type: 'crate', x: bx + (alongX ? -8 : 0), z: bz + (alongX ? 0 : -8), rot: rnd() });
       props.push({ type: 'barrel', x: bx + (alongX ? 9 : 1.6), z: bz + (alongX ? 1.6 : 9) });
+    } else if (k === 'maze') {
+      // 3x3 grid of small buildings, 5 m gaps: cars fit, but every corner is an ambush
+      const gap = 5, cell = (inner - gap * 2) / 3;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        if (i === 0 && j === 0) { // small courtyard in the middle with a drum trap
+          props.push({ type: 'barrel', x: bx + 2, z: bz + 2 });
+          continue;
+        }
+        buildings.push({ x: bx + i * (cell + gap), z: bz + j * (cell + gap), w: cell, d: cell, h: 7 + rnd() * 9, color: tint() });
+      }
+    } else if (k === 'park') {
+      // Open lawn: hedge rows as chest-high cover, a launch ramp, a drum cluster
+      for (let i = -1; i <= 1; i += 2) {
+        blocks.push({ x: bx + i * 8, z: bz - 6, w: 8, d: 1.4, h: 1.7, mat: 'planter' });
+        blocks.push({ x: bx - i * 8, z: bz + 7, w: 1.4, d: 7, h: 1.7, mat: 'planter' });
+      }
+      const alongX = A(bx) === 125;
+      ramps.push(alongX
+        ? { x: bx + (bx > 0 ? 10 : -10), z: bz + 1, rot: bx > 0 ? -Math.PI / 2 : Math.PI / 2, w: 6, l: 9, h: 1.9 }
+        : { x: bx + 1, z: bz + (bz > 0 ? 10 : -10), rot: bz > 0 ? Math.PI : 0, w: 6, l: 9, h: 1.9 });
+      props.push({ type: 'barrel', x: bx - 3, z: bz + 1 }, { type: 'barrel', x: bx - 1.6, z: bz + 2.4 });
     } else if (k === 'lot') {
       // Parking lot: rows of dead cars, a ramp, drums
       for (let r = -1; r <= 1; r += 2) {
@@ -57,6 +91,7 @@ for (const bx of BLOCKS) {
         }
       }
       props.push({ type: 'barrel', x: bx - 12, z: bz }, { type: 'barrel', x: bx + 12, z: bz + 1.5 });
+      ramps.push({ x: bx + (bx > 0 ? 15 : -15), z: bz, rot: bx > 0 ? -Math.PI / 2 : Math.PI / 2, w: 7, l: 10, h: 2.2 });
     } else if (k === 'yard') {
       // Foundry yard: vents, drums, crate stacks
       for (const [dx, dz] of [[-8, -8], [8, 8], [8, -8]]) hazards.push({ type: 'vent', x: bx + dx, z: bz + dz, r: 2.4, period: 10, offset: rnd() * 10 });
@@ -73,7 +108,7 @@ for (let side = 0; side < 4; side++) {
     const c = along + w / 2;
     const tall = side !== 2; // side 2 = south (+Z), between camera and action
     const h = tall ? 16 + rnd() * 24 : 9 + rnd() * 10;
-    const out = 108 + 3 + 8;
+    const out = OUTER + 3 + 8;
     const x = side === 0 ? c : side === 1 ? out : side === 2 ? c : -out;
     const z = side === 0 ? -out : side === 1 ? c : side === 2 ? out : c;
     buildings.push({ x, z, w: side % 2 ? 16 : w, d: side % 2 ? w : 16, h, color: tint() });
@@ -83,19 +118,22 @@ for (let side = 0; side < 4; side++) {
 // Street furniture: parked wrecks along curbs, barrier chicanes, manhole steam vents
 for (const s of STREETS) {
   for (const b of BLOCKS) {
-    if (rnd() < 0.45) props.push({ type: 'wreck', x: s + 6, z: b + (rnd() - 0.5) * 16, rot: (rnd() - 0.5) * 0.2 });
-    if (rnd() < 0.45) props.push({ type: 'wreck', x: b + (rnd() - 0.5) * 16, z: s - 6, rot: Math.PI / 2 + (rnd() - 0.5) * 0.2 });
-    if (rnd() < 0.2) props.push({ type: 'barrel', x: s - 6.5, z: b + (rnd() - 0.5) * 20 });
+    if (rnd() < 0.4) props.push({ type: 'wreck', x: s + 6, z: b + (rnd() - 0.5) * 16, rot: (rnd() - 0.5) * 0.2 });
+    if (rnd() < 0.4) props.push({ type: 'wreck', x: b + (rnd() - 0.5) * 16, z: s - 6, rot: Math.PI / 2 + (rnd() - 0.5) * 0.2 });
+    if (rnd() < 0.18) props.push({ type: 'barrel', x: s - 6.5, z: b + (rnd() - 0.5) * 20 });
   }
 }
-for (const [x, z] of [[-50, -50], [50, 50], [50, -50], [-50, 50]]) hazards.push({ type: 'vent', x, z, r: 1.9, period: 12, offset: rnd() * 12 });
-for (const [x, z, rot] of [[-50, -100, 0], [50, 100, 0], [100, -50, Math.PI / 2], [-100, 50, Math.PI / 2]]) {
+for (const [x, z] of [[-50, -50], [50, 50], [50, -50], [-50, 50], [-100, 0], [100, 0], [0, -100], [0, 100]]) hazards.push({ type: 'vent', x, z, r: 1.9, period: 12, offset: rnd() * 12 });
+// Barrier chicanes narrow a few avenues into chokepoints
+for (const [x, z, rot] of [[-50, -150, 0], [50, 150, 0], [150, -50, Math.PI / 2], [-150, 50, Math.PI / 2],
+  [-100, -100, 0], [100, 100, 0], [100, -100, Math.PI / 2], [-100, 100, Math.PI / 2]]) {
   for (const d of [-3.5, 0, 3.5]) props.push({ type: 'barrier', x: x + (rot ? 0 : d), z: z + (rot ? d : 0), rot: rot + (rnd() - 0.5) * 0.3 });
 }
-// Plaza planters (low cover around the pylon)
-const blocks = [];
+// Plaza planters (low cover around the pylon) and the plaza ramps
 for (const [x, z] of [[-18, -18], [18, 18], [18, -18], [-18, 18]]) blocks.push({ x, z, w: 7, d: 7, h: 1.1, mat: 'planter' });
 for (const [x, z] of [[-34, -34], [34, 34], [34, -34], [-34, 34]]) blocks.push({ x, z, w: 3, d: 3, h: 1.1, mat: 'planter' });
+ramps.push({ x: -42, z: 0, rot: Math.PI / 2, w: 8, l: 10, h: 2.0 }, { x: 42, z: 0, rot: -Math.PI / 2, w: 8, l: 10, h: 2.0 },
+  { x: 0, z: -78, rot: 0, w: 7, l: 10, h: 2.0 }, { x: 0, z: 78, rot: Math.PI, w: 7, l: 10, h: 2.0 });
 
 // Lamps along the sidewalks, skipping intersections
 const lamps = [];
@@ -116,12 +154,12 @@ export default {
   name: 'CINDERHALT DOWNTOWN',
   location: 'Cinderhalt, east of the foundry',
   lore: 'The first blocks the Lamplighters cut off. Shops gutted, cars left where they died, and in the plaza the dead relay pylon that once carried the Lantern\'s current into town. Drones roam the grid and fight anything that moves — including each other.',
-  hazardsText: 'Big map. Steam vents at crossings and in the foundry yards. Parked wrecks explode. Alleys cut through every block.',
+  hazardsText: 'Huge map: open parks, maze districts, chokepoints. Steam vents, explosive wrecks.',
 
   half: HALF,
-  groundExtent: 300,
+  groundExtent: 380,
   wallHeight: 3.2,
-  drones: 5,
+  drones: 7,
   citySeed: 9,
 
   moods: {
@@ -141,13 +179,7 @@ export default {
     rampLip: glow(0xffa53a, 2.5),
   },
 
-  ramps: [
-    { x: -90, z: -75, rot: Math.PI / 2, w: 7, l: 10, h: 2.2 },
-    { x: 90, z: 75, rot: -Math.PI / 2, w: 7, l: 10, h: 2.2 },
-    { x: -42, z: 0, rot: Math.PI / 2, w: 8, l: 10, h: 2.0 },
-    { x: 42, z: 0, rot: -Math.PI / 2, w: 8, l: 10, h: 2.0 },
-    { x: 0, z: -78, rot: 0, w: 7, l: 10, h: 2.0 },
-  ],
+  ramps,
   blocks,
   pillars: [],
   buildings,
@@ -156,17 +188,19 @@ export default {
   lamps,
   nav,
 
+  // Spread over the grid: repairs in safe-ish spots, weapons where the fighting is
   pickups: [
-    { type: 'repair', x: 0, z: -25 }, { type: 'repair', x: 0, z: 25 }, { type: 'repair', x: -100, z: -100 }, { type: 'repair', x: 100, z: 100 },
-    { type: 'seekers', x: -75, z: -75 }, { type: 'power', x: 75, z: 75 }, { type: 'ricochet', x: -50, z: 25 }, { type: 'seekers', x: 50, z: -25 },
-    { type: 'power', x: 0, z: 0 + 42 }, { type: 'ricochet', x: 100, z: 25 },
-    { type: 'cell', x: 75, z: -75 }, { type: 'cell', x: -75, z: 75 }, { type: 'cell', x: -100, z: 50 }, { type: 'cell', x: 100, z: -50 },
+    { type: 'repair', x: 0, z: -25 }, { type: 'repair', x: 0, z: 25 }, { type: 'repair', x: -150, z: -150 }, { type: 'repair', x: 150, z: 150 },
+    { type: 'seekers', x: -75, z: 0 }, { type: 'seekers', x: 75, z: 0 }, { type: 'seekers', x: 0, z: -125 }, { type: 'seekers', x: 0, z: 125 },
+    { type: 'power', x: 127, z: 24 }, { type: 'power', x: -123, z: -26 }, { type: 'power', x: 27, z: -126 }, { type: 'power', x: -23, z: 124 },
+    { type: 'ricochet', x: -76.5, z: -76.5 }, { type: 'ricochet', x: 73.5, z: 73.5 }, { type: 'ricochet', x: 73.5, z: -76.5 }, { type: 'ricochet', x: -76.5, z: 73.5 },
+    { type: 'cell', x: -50, z: -125 }, { type: 'cell', x: 50, z: 125 }, { type: 'cell', x: -125, z: 50 }, { type: 'cell', x: 125, z: -50 },
   ],
 
   spawns: [
     // on the outer streets, facing along the street toward the middle
-    ...[-100, 100].flatMap((s) => [-75, -25, 25, 75].map((b) => ({ x: s, z: b, h: b < 0 ? 0 : Math.PI }))),
-    ...[-100, 100].flatMap((s) => [-75, -25, 25, 75].map((b) => ({ x: b, z: s, h: b < 0 ? Math.PI / 2 : -Math.PI / 2 }))),
+    ...[-150, 150].flatMap((s) => BLOCKS.map((b) => ({ x: s, z: b, h: b < 0 ? 0 : Math.PI }))),
+    ...[-150, 150].flatMap((s) => BLOCKS.map((b) => ({ x: b, z: s, h: b < 0 ? Math.PI / 2 : -Math.PI / 2 }))),
   ],
 
   paintGround(ctx, size, W, k) {
@@ -188,6 +222,15 @@ export default {
         for (const rr of [-1, 1]) for (let i = -3; i <= 3; i++) {
           const x = W(bx + i * 5.5 - 2.75); ctx.beginPath(); ctx.moveTo(x, W(bz + rr * 5)); ctx.lineTo(x, W(bz + rr * 11)); ctx.stroke();
         }
+        ctx.globalAlpha = 1;
+      } else if (kd === 'park') {
+        // Lawn with a gravel cross path; hedges (solid) sit on top
+        const lawn = `#${new THREE.Color(U.vegetation).getHexString()}`;
+        rect(bx - h, bz - h, bx + h, bz + h, '#d0d4d6');
+        rect(bx - h + 0.6, bz - h + 0.6, bx + h - 0.6, bz + h - 0.6, lawn);
+        rect(bx - 1.5, bz - h + 0.6, bx + 1.5, bz + h - 0.6, '#b9b4a8');
+        rect(bx - h + 0.6, bz - 1.5, bx + h - 0.6, bz + 1.5, '#b9b4a8');
+        for (let i = 0; i < 120; i++) { ctx.fillStyle = `#${new THREE.Color(U.vegetationDark).getHexString()}`; ctx.globalAlpha = 0.35; ctx.fillRect(W(bx + (r() - 0.5) * 30), W(bz + (r() - 0.5) * 30), 2 + r() * 3, 2 + r() * 3); }
         ctx.globalAlpha = 1;
       } else if (kd === 'yard') {
         rect(bx - h, bz - h, bx + h, bz + h, '#7f858b');
@@ -215,7 +258,8 @@ export default {
     ctx.globalAlpha = 1;
     // Streets (skip the plaza crossing): curb, gutter, asphalt
     const hw = STREET_W / 2;
-    const segs = (s) => (s === 0 ? [[-150, -42], [42, 150]] : [[-150, 150]]);
+    const E = 200; // streets run on under the perimeter buildings
+    const segs = (s) => (s === 0 ? [[-E, -42], [42, E]] : [[-E, E]]);
     for (const [pad, color] of [[0.35, U.curb], [0, '#6b737c'], [-0.25, U.asphalt]]) {
       for (const s of STREETS) for (const [a, b] of segs(s)) {
         rect(s - hw - pad, a, s + hw + pad, b, color);
@@ -244,7 +288,7 @@ export default {
     }
     // Lane markings: yellow dashed center, white edge lines, white crosswalks
     for (const s of STREETS) {
-      const runs = s === 0 ? [[-118, -42], [42, 118]] : [[-118, 118]];
+      const runs = s === 0 ? [[-OUTER, -42], [42, OUTER]] : [[-OUTER, OUTER]];
       ctx.strokeStyle = U.yellowLine; ctx.lineWidth = 0.28 * k; ctx.setLineDash([3 * k, 3 * k]);
       for (const [a, b] of runs) {
         ctx.beginPath(); ctx.moveTo(W(s), W(a)); ctx.lineTo(W(s), W(b)); ctx.stroke();
@@ -310,7 +354,7 @@ export default {
       if (game && Math.random() < 0.02) game.effects.sparks(0, 18.5, 0, 0, 0, 4, 6, new THREE.Color(0x7fd6ff));
     });
     // Distant foundry stacks on the skyline
-    const stacks = [[-150, -150], [140, -170], [170, 120], [-160, 150]];
+    const stacks = [[-215, -215], [205, -230], [230, 180], [-225, 205]];
     const hall = mat(URBAN.concreteDark, { roughness: 0.85 });
     for (const [x, z] of stacks) {
       const s = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 50, 10).translate(0, 25, 0), hall);
