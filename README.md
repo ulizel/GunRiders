@@ -57,7 +57,7 @@ Plain ES modules, no bundler. Vendored (minified once, MIT-licensed) and wired t
 | Library | Version | Used for |
 |---|---|---|
 | three.js | r187 | rendering, native lighting (shadowed sun, hemisphere, PMREM environment, spot + point lights) |
-| postprocessing (pmndrs) | 6.39.6 | one merged effect pass: bloom (mipmap), tilt-shift, chromatic aberration, grade, Neutral tone mapping, vignette, grain |
+| postprocessing (pmndrs) | 6.39.6 | one merged effect pass: bloom (mipmap), chromatic hit pulse, grade, Neutral tone mapping, vignette |
 | three.quarks + quarks.core | 0.18.0 | batched particle VFX: stretched sparks, flipbook fire, smoke, embers, flashes, ribbon trails |
 
 Quality presets (`src/config.js`) scale all of it: *low* renders directly with Three's own Neutral tone mapping
