@@ -34,8 +34,8 @@ export class Loadout {
   select(id) { if (this.slots().some((s) => s.id === id)) this.selected = id; }
 
   /** Manual or automatic change of the selected item: announced so the HUD can pop a tag. */
-  announce(game) {
-    game.events.emit('loadout:switch', { vehicle: this.v, slot: this.current });
+  announce(game, dir = 0) {
+    game.events.emit('loadout:switch', { vehicle: this.v, slot: this.current, dir });
     if (this.v.isLocal) game.audio.play('switch');
   }
 
@@ -59,8 +59,8 @@ export class Loadout {
     const edge = (k) => c[k] && !this.was[k];
     this.denied = Math.max(0, this.denied - dt);
     if (c.select) this.select(c.select);
-    if (edge('prev')) { this.step(-1); this.announce(game); }
-    if (edge('next')) { this.step(1); this.announce(game); }
+    if (edge('prev')) { this.step(-1); this.announce(game, -1); }
+    if (edge('next')) { this.step(1); this.announce(game, 1); }
     // Weapon ran dry: fall forward to the next item
     if (!this.slots().some((s) => s.id === this.selected)) this.selected = this.slots()[0].id;
     if (edge('use')) {

@@ -52,7 +52,7 @@ export class Menu {
           <section class="card arena">
             <div class="card-k">ARENA</div>
             <div class="moods arenas">${ARENA_ORDER.map((id) =>
-              `<button class="chip ${id === this.game.arenaId ? 'on' : ''}" data-arena="${id}">${ARENAS[id].name.replace('CINDERHALT ', '')}</button>`).join('')}</div>
+              `<button class="chip ${id === this.game.arenaId ? 'on' : ''}" data-arena="${id}">${ARENAS[id].name.replace('CINDERHALT ', '').replace('THE ', '')}</button>`).join('')}</div>
             <div class="moods"><small>CONDITIONS</small>${Object.entries(a.moods).map(([id, m]) =>
               `<button class="chip ${id === this.game.moodId ? 'on' : ''}" data-mood="${id}">${m.label}</button>`).join('')}</div>
           </section>

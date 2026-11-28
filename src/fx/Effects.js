@@ -139,12 +139,12 @@ export class Effects {
   }
 
   /** Big column of vent flame. */
-  flameJet(x, z, r) {
+  flameJet(x, z, r, y = 0) {
     for (let i = 0, n = this.n(4, x, z); i < n; i++) {
       const a = Math.random() * Math.PI * 2, d = Math.random() * r * 0.7;
-      this.vfx.emit('fire', x + Math.cos(a) * d, 0.3, z + Math.sin(a) * d, rnd(1.5), 14 + Math.random() * 10, rnd(1.5), 0.55 + Math.random() * 0.3, 2.6);
+      this.vfx.emit('fire', x + Math.cos(a) * d, y + 0.3, z + Math.sin(a) * d, rnd(1.5), 14 + Math.random() * 10, rnd(1.5), 0.55 + Math.random() * 0.3, 2.6);
     }
-    if (Math.random() < 0.4) this.vfx.emit('ember', x + rnd(r), 1, z + rnd(r), rnd(3), 10 + Math.random() * 8, rnd(3), 1.2, 0.3);
+    if (Math.random() < 0.4) this.vfx.emit('ember', x + rnd(r), y + 1, z + rnd(r), rnd(3), 10 + Math.random() * 8, rnd(3), 1.2, 0.3);
   }
 
   smokePuff(x, y, z, dark = false, size = 1) {

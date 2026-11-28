@@ -98,7 +98,7 @@ export class Projectiles {
   }
 
   mine(owner, x, z, def) {
-    this.spawn('mine', owner, x, 0.18, z, 0, 0, 0, def, { life: def.life, arm: def.arm, trail: null });
+    this.spawn('mine', owner, x, this.game.arena.heightAt(x, z) + 0.18, z, 0, 0, 0, def, { life: def.life, arm: def.arm, trail: null });
   }
 
   spawn(kind, owner, x, y, z, vx, vy, vz, def, extra = {}) {
@@ -145,6 +145,7 @@ export class Projectiles {
       else {
         if (p.kind === 'rocket' && !dead) this.steerRocket(p, dt);
         if (p.kind === 'power' && !dead) this.accelerate(p, dt);
+        if (p.kind === 'ricochet') p.y = this.game.arena.heightAt(p.x, p.z) + 1.0; // skims over the terrain
         if (p.kind === 'shell') p.vy -= GRAVITY * 0.85 * dt;
         dead = this.sweep(p, dt) || dead;
       }
@@ -249,8 +250,8 @@ export class Projectiles {
     if (p.arm > 0) return false;
     for (const v of game.vehicles) {
       if (!v.alive || v === p.owner || (p.owner && v.team === p.owner.team)) continue;
-      if (Math.hypot(v.body.x - p.x, v.body.z - p.z) < p.def.trigger && v.body.y < 2) {
-        game.explode(p.x, 0.3, p.z, { ...p.def.blast, owner: p.owner, direct: v, kind: 'mine' });
+      if (Math.hypot(v.body.x - p.x, v.body.z - p.z) < p.def.trigger && v.body.y - p.y < 2) {
+        game.explode(p.x, p.y + 0.1, p.z, { ...p.def.blast, owner: p.owner, direct: v, kind: 'mine' });
         return true;
       }
     }
@@ -267,7 +268,7 @@ export class Projectiles {
     const d = p.def;
     const s = Math.min(d.maxSpeed, Math.hypot(p.vx, p.vz) + d.accel * dt);
     p.vx = Math.sin(p.h) * s; p.vz = Math.cos(p.h) * s;
-    p.vy = (1.1 - p.y) * 2;
+    p.vy = (this.game.arena.heightAt(p.x, p.z) + 1.1 - p.y) * 2; // hug the ground
   }
 
   steerRocket(p, dt) {
@@ -280,7 +281,7 @@ export class Projectiles {
       p.h += Math.max(-d.turn * dt, Math.min(d.turn * dt, diff));
       p.vy = (t.body.y + 0.9 - p.y) * 3;
     } else {
-      p.vy = (1.1 - p.y) * 2;
+      p.vy = (this.game.arena.heightAt(p.x, p.z) + 1.1 - p.y) * 2;
     }
     const s = Math.min(d.maxSpeed, Math.hypot(p.vx, p.vz) + d.accel * dt);
     p.vx = Math.sin(p.h) * s; p.vz = Math.cos(p.h) * s;

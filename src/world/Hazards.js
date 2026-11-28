@@ -14,7 +14,8 @@ export class Hazards {
     for (const d of defs) {
       if (d.type !== 'vent') continue;
       const g = new THREE.Group();
-      g.position.set(d.x, 0, d.z);
+      const gy = game.arena.heightAt(d.x, d.z);
+      g.position.set(d.x, gy, d.z);
       const rim = new THREE.Mesh(new THREE.CylinderGeometry(d.r + 0.3, d.r + 0.45, 0.16, 16), grate);
       rim.position.y = 0.08;
       rim.receiveShadow = true;
@@ -30,13 +31,14 @@ export class Hazards {
         g.add(bar);
       }
       game.world.add(g);
-      this.vents.push({ ...d, group: g, mat: hot, state: IDLE, t: 0, launched: new Set() });
+      this.vents.push({ ...d, y: gy, group: g, mat: hot, state: IDLE, t: 0, launched: new Set() });
     }
   }
 
   addFirePool(x, z, def, owner) {
-    this.pools.push({ x, z, r: def.radius, life: def.duration, max: def.duration, dps: def.dps, owner });
-    this.game.effects.scorch(x, 0, z, def.radius * 2);
+    const y = this.game.arena.heightAt(x, z);
+    this.pools.push({ x, y, z, r: def.radius, life: def.duration, max: def.duration, dps: def.dps, owner });
+    this.game.effects.scorch(x, y, z, def.radius * 2);
   }
 
   update(dt, time) {
@@ -50,21 +52,21 @@ export class Hazards {
       if (state !== v.state) {
         v.state = state;
         if (state === WARN) game.audio.play('warn', v, 0.8);
-        if (state === ERUPT) { game.audio.play('vent', v, 1); v.launched.clear(); fx.ring(v.x, 0, v.z, v.r * 2.4, 0.4, 0xff7a20); }
+        if (state === ERUPT) { game.audio.play('vent', v, 1); v.launched.clear(); fx.ring(v.x, v.y, v.z, v.r * 2.4, 0.4, 0xff7a20); }
       }
       if (state === IDLE) v.mat.emissiveIntensity = 0.35 + Math.sin(time * 2 + v.offset) * 0.1;
       else if (state === WARN) {
         const k = (p - warnAt) / (eruptAt - warnAt);
         v.mat.emissiveIntensity = 0.5 + k * 3 + Math.sin(time * 30) * 0.4 * k;
-        if (Math.random() < 0.5 * k) fx.sparks(v.x + (Math.random() - 0.5) * v.r, 0.3, v.z + (Math.random() - 0.5) * v.r, 0, 0, 1, 5);
-        if (Math.random() < 0.3) fx.smokePuff(v.x, 0.3, v.z, false, 1);
+        if (Math.random() < 0.5 * k) fx.sparks(v.x + (Math.random() - 0.5) * v.r, v.y + 0.3, v.z + (Math.random() - 0.5) * v.r, 0, 0, 1, 5);
+        if (Math.random() < 0.3) fx.smokePuff(v.x, v.y + 0.3, v.z, false, 1);
       } else {
         v.mat.emissiveIntensity = 5;
-        fx.flameJet(v.x, v.z, v.r);
-        if (Math.random() < 0.4) fx.smokePuff(v.x, 5 + Math.random() * 4, v.z, true, 2);
+        fx.flameJet(v.x, v.z, v.r, v.y);
+        if (Math.random() < 0.4) fx.smokePuff(v.x, v.y + 5 + Math.random() * 4, v.z, true, 2);
         for (const veh of game.vehicles) {
           const b = veh.body;
-          if (Math.hypot(b.x - v.x, b.z - v.z) < v.r + 0.8 && b.y < 6) {
+          if (Math.hypot(b.x - v.x, b.z - v.z) < v.r + 0.8 && b.y - v.y < 6) {
             if (veh.alive) game.damage(veh, 28 * dt, null, 'vent');
             if (!v.launched.has(veh)) {
               v.launched.add(veh);
@@ -86,13 +88,13 @@ export class Hazards {
       const n = fx.n(3 * k + 0.5, p.x, p.z);
       for (let j = 0; j < n; j++) {
         const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * p.r;
-        fx.fireLick(p.x + Math.cos(a) * r, 0.15, p.z + Math.sin(a) * r, 1.1 * k + 0.3);
+        fx.fireLick(p.x + Math.cos(a) * r, p.y + 0.15, p.z + Math.sin(a) * r, 1.1 * k + 0.3);
       }
-      if (Math.random() < 0.2) fx.smokePuff(p.x, 1, p.z, true, 1.5);
+      if (Math.random() < 0.2) fx.smokePuff(p.x, p.y + 1, p.z, true, 1.5);
       for (const veh of game.vehicles) {
         if (!veh.alive) continue;
         const b = veh.body;
-        if (b.y < 1 && Math.hypot(b.x - p.x, b.z - p.z) < p.r + 1) {
+        if (b.y - p.y < 1 && Math.hypot(b.x - p.x, b.z - p.z) < p.r + 1) {
           game.damage(veh, p.dps * dt * (veh === p.owner ? 0.35 : 1), p.owner, 'fire');
         }
       }

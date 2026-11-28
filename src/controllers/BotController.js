@@ -1,22 +1,82 @@
 // AI controller (same interface as LocalController: update(dt, vehicle, game) fills vehicle.controls).
-// Bots drive with identical physics. Behaviors: hunt, attack-run, evade, grab repair, unstick.
+// Bots drive with identical physics and play fair:
+//   * Perception: they only know about enemies they can SEE (range + line of sight through
+//     buildings, rocks and dunes) or that just shot them, and remember a last-seen spot briefly.
+//   * Decisions: attack (flank + fire after a reaction delay), hunt (check the last-known spot),
+//     retreat (critically hurt: run, shield, mine, grab repair), seek (weapons / energy), patrol.
+//   * Target choice favors close, wounded and threatening enemies, with per-bot personality and
+//     a little randomness so behavior isn't predictable.
 
 import { clamp, wrapAngle } from '../util/math.js';
 import { pointInCollider } from '../physics/collision.js';
 import { hasLineOfSight } from '../weapons/targeting.js';
 
+const SIGHT = 70;        // meters a bot can see an enemy (with line of sight)
+const MEMORY = 5;        // seconds a last-seen position stays useful
+const PICKUP_SIGHT = 90; // pickups glow: visible from further away
+
 export class BotController {
   constructor(skill = 0.5) {
     this.skill = skill;      // 0..1: accuracy, aggression, reaction time
+    const r = Math.random;
+    // Personality: every bot plays a little differently
+    this.aggression = 0.35 + r() * 0.65;            // how eagerly it commits to fights
+    this.caution = 0.18 + r() * 0.17;               // health share at which it retreats
+    this.reaction = 0.6 - skill * 0.35 + r() * 0.25; // seconds before opening fire on a new sighting
+    this.aimError = (1 - skill) * 0.12 + r() * 0.05;
+    this.flank = r() < 0.5 ? -1 : 1;
     this.target = null;
     this.retarget = 0;
+    this.memory = new Map(); // enemy -> { x, z, t }
+    this.spottedAt = 0;
+    this.mode = 'patrol';
+    this.wander = null;
     this.stuck = 0;
     this.reverse = 0;
     this.reverseSteer = 0;
-    this.goal = null;
-    this.strafe = Math.random() < 0.5 ? -1 : 1;
+    this.strafe = this.flank;
     this.strafeTimer = 0;
     this.fireHold = 0;
+  }
+
+  /** Can this bot perceive `o` right now? */
+  sees(v, o, game) {
+    const dx = o.body.x - v.body.x, dz = o.body.z - v.body.z;
+    if (dx * dx + dz * dz > SIGHT * SIGHT) return false;
+    return hasLineOfSight(game, v.body.x, v.body.z, o.body.x, o.body.z, 1.2);
+  }
+
+  /** Refresh what the bot knows about enemies (staggered: not every tick). */
+  perceive(v, game) {
+    const now = game.time;
+    for (const o of game.vehicles) {
+      if (o === v || !o.alive || o.team === v.team) { this.memory.delete(o); continue; }
+      const shotMe = o === v.lastAttacker && now - v.lastAttackTime < 1.5; // being shot reveals the shooter
+      if (shotMe || this.sees(v, o, game)) this.memory.set(o, { x: o.body.x, z: o.body.z, t: now, visible: true });
+      else { const m = this.memory.get(o); if (m) { m.visible = false; if (now - m.t > MEMORY) this.memory.delete(o); } }
+    }
+  }
+
+  /** Lower score = better target: close, wounded, threatening, the one we're already on. */
+  pickTarget(v, game) {
+    let best = null, bs = Infinity;
+    for (const [o, m] of this.memory) {
+      const d = Math.hypot(m.x - v.body.x, m.z - v.body.z);
+      const hp = o.health / o.maxHealth;
+      let score = d + hp * 45 * this.aggression + (m.visible ? 0 : 25);
+      if (o === v.lastAttacker && game.time - v.lastAttackTime < 3) score -= 22;
+      if (o === this.target) score -= 12;  // stick with a fight
+      if (hp < 0.3) score -= 15;            // smell blood
+      score += Math.random() * 10;
+      if (score < bs) { bs = score; best = o; }
+    }
+    if (best !== this.target) this.spottedAt = game.time;
+    this.target = best;
+  }
+
+  nearestPickup(game, types, b) {
+    const p = game.pickups.nearest(types, b.x, b.z);
+    return p && Math.hypot(p.x - b.x, p.z - b.z) < PICKUP_SIGHT ? p : null;
   }
 
   update(dt, v, game) {
@@ -26,48 +86,73 @@ export class BotController {
     // Bots pick an item by id and press "use", exactly like a player switching then firing
     const useItem = (id) => { c.select = id; c.use = true; };
 
-    // --- Target selection ---
+    // --- Perception & target choice (staggered for performance and human-like reaction) ---
     this.retarget -= dt;
-    if (this.retarget <= 0 || !this.target || !this.target.alive) {
-      this.retarget = 1.5 + Math.random();
-      let best = null, bs = Infinity;
-      for (const o of game.vehicles) {
-        if (o === v || !o.alive || o.team === v.team) continue;
-        // Nearest enemy wins, with a mild pull toward humans and toward whoever just hit us
-        let d = Math.hypot(o.body.x - b.x, o.body.z - b.z) * (o.isPlayer ? 0.8 : 1);
-        if (o === v.lastAttacker && game.time - v.lastAttackTime < 3) d *= 0.5;
-        if (d < bs) { bs = d; best = o; }
-      }
-      this.target = best;
+    if (this.retarget <= 0) {
+      this.retarget = 0.35 + Math.random() * 0.3;
+      this.perceive(v, game);
+      this.pickTarget(v, game);
     }
+    // Only chase what we actually know about (memory can be cleared between re-thinks)
+    const mem = this.target && this.target.alive ? this.memory.get(this.target) : null;
+    const t = mem ? this.target : null;
+    const visible = !!mem?.visible;
 
-    // --- Goal: repair when hurt, otherwise the target ---
+    // --- Decide what to do ---
     const hp = v.health / v.maxHealth;
     let gx, gz, attacking = false;
-    const repair = hp < 0.35 ? game.pickups.nearest('repair', b.x, b.z) : null;
-    // Unarmed bots detour for a nearby weapon pickup
-    const arms = !repair && v.arsenal.total === 0 ? game.pickups.nearest(['seekers', 'power', 'ricochet'], b.x, b.z) : null;
-    const t = this.target;
-    if (repair && Math.hypot(repair.x - b.x, repair.z - b.z) < 60) {
-      gx = repair.x; gz = repair.z;
-    } else if (arms && Math.hypot(arms.x - b.x, arms.z - b.z) < 30) {
+    const repair = hp < 0.5 ? this.nearestPickup(game, 'repair', b) : null;
+    if (hp < this.caution && (t || repair)) this.mode = 'retreat';
+    else if (t && visible) this.mode = 'attack';
+    else if (t) this.mode = 'hunt';
+    else this.mode = 'patrol';
+    const seekArms = v.arsenal.total === 0 && (!t || !visible || Math.hypot(mem.x - b.x, mem.z - b.z) > 40);
+    const arms = seekArms ? this.nearestPickup(game, ['seekers', 'power', 'ricochet'], b) : null;
+    const cell = v.energy.energy < 30 && this.mode !== 'attack' ? this.nearestPickup(game, 'cell', b) : null;
+
+    if (this.mode === 'retreat') {
+      if (repair) { gx = repair.x; gz = repair.z; }
+      else {
+        // Run directly away from the threat; boost if possible
+        const ax = b.x - mem.x, az = b.z - mem.z, l = Math.hypot(ax, az) || 1;
+        gx = b.x + (ax / l) * 40; gz = b.z + (az / l) * 40;
+      }
+      if (b.boostMeter > 0.3) c.boost = true;
+      if (t && visible) {
+        const dist = Math.hypot(t.body.x - b.x, t.body.z - b.z);
+        const ang = Math.abs(wrapAngle(Math.atan2(t.body.x - b.x, t.body.z - b.z) - b.h));
+        if (dist < 25 && v.energy.can('shield') && Math.random() < dt * 2) useItem('shield');
+        if (ang > 2.2 && dist < 20 && v.energy.can('mine') && Math.random() < dt * 2) useItem('mine');
+      }
+    } else if (arms && this.mode !== 'attack') {
       gx = arms.x; gz = arms.z;
-    } else if (t) {
+    } else if (cell) {
+      gx = cell.x; gz = cell.z;
+    } else if (this.mode === 'attack') {
       const tb = t.body;
       const dist = Math.hypot(tb.x - b.x, tb.z - b.z);
       const lead = clamp(dist / 40, 0, 1) * (0.4 + this.skill * 0.6);
       gx = tb.x + tb.vx * lead; gz = tb.z + tb.vz * lead;
       attacking = true;
-      // Peel off when too close, then swing around for another run
+      // Flank: approach at an angle instead of head-on; peel off when too close
       this.strafeTimer -= dt;
-      if (this.strafeTimer <= 0) { this.strafe = -this.strafe; this.strafeTimer = 2 + Math.random() * 2; }
-      if (dist < 12) {
-        const px = -(tb.z - b.z) / dist, pz = (tb.x - b.x) / dist;
-        gx = tb.x + px * 14 * this.strafe; gz = tb.z + pz * 14 * this.strafe;
-      }
+      if (this.strafeTimer <= 0) { this.strafe = Math.random() < 0.7 ? this.flank : -this.flank; this.strafeTimer = 2 + Math.random() * 2.5; }
+      const px = -(tb.z - b.z) / (dist || 1), pz = (tb.x - b.x) / (dist || 1);
+      if (dist < 12) { gx = tb.x + px * 14 * this.strafe; gz = tb.z + pz * 14 * this.strafe; }
+      else if (dist < 40 && this.aggression < 0.8) { gx += px * 8 * this.strafe; gz += pz * 8 * this.strafe; }
+    } else if (this.mode === 'hunt') {
+      // Go check where we last saw them
+      gx = mem.x; gz = mem.z;
+      if (Math.hypot(gx - b.x, gz - b.z) < 8) this.memory.delete(t);
     } else {
-      // Patrol
-      gx = Math.sin(game.time * 0.2 + v.id) * 30; gz = Math.cos(game.time * 0.17 + v.id) * 30;
+      // Patrol: wander between random points (never homing in on anyone it can't see)
+      const lim = game.arena.half * 0.75;
+      if (!this.wander || Math.hypot(this.wander.x - b.x, this.wander.z - b.z) < 10 || game.time > this.wander.until) {
+        const nav = game.arena.def.nav; // city: wander between street crossings, not into buildings
+        const n = nav ? nav[(Math.random() * nav.length) | 0] : { x: (Math.random() - 0.5) * 2 * lim, z: (Math.random() - 0.5) * 2 * lim };
+        this.wander = { x: n.x, z: n.z, until: game.time + 10 + Math.random() * 8 };
+      }
+      gx = this.wander.x; gz = this.wander.z;
     }
 
     // --- Route around buildings via street nodes when the goal is out of sight ---
@@ -92,7 +177,7 @@ export class BotController {
       const x = b.x + Math.sin(ang) * dist, z = b.z + Math.cos(ang) * dist;
       for (let i = 0; i < cols.length; i++) {
         const col = cols[i];
-        if (col.active && col.top > 1.6 && pointInCollider(x, z, col, 1.2)) return true;
+        if (col.active && col.top - game.arena.heightAt(col.x, col.z) > 1.6 && pointInCollider(x, z, col, 1.2)) return true;
       }
       return false;
     };
@@ -106,7 +191,7 @@ export class BotController {
     if (Math.abs(diff) > 1.0 && b.vF > 12 && this.skill > 0.3) c.handbrake = true;
 
     // --- Defensive energy: shield when under fire and hurt ---
-    if (game.time - v.lastAttackTime < 0.4 && hp < 0.6 && v.energy.can('shield') && Math.random() < 0.08 * this.skill) useItem('shield');
+    if (this.mode !== 'retreat' && game.time - v.lastAttackTime < 0.4 && hp < 0.6 && v.energy.can('shield') && Math.random() < 0.08 * this.skill) useItem('shield');
 
     // --- Unstick ---
     if (this.reverse > 0) {
@@ -125,11 +210,12 @@ export class BotController {
     this.goalX = gx; this.goalZ = gz;
 
     // --- Weapons ---
-    if (attacking && t) {
+    const ready = game.time - this.spottedAt > this.reaction; // human-ish reaction time
+    if (attacking && t && ready) {
       const tb = t.body;
       const dx = tb.x - b.x, dz = tb.z - b.z, dist = Math.hypot(dx, dz);
-      const ang = Math.abs(wrapAngle(Math.atan2(dx, dz) - b.h));
-      const los = dist < 70 && hasLineOfSight(game, b.x, b.z, tb.x, tb.z);
+      const ang = Math.abs(wrapAngle(Math.atan2(dx, dz) - b.h + (Math.random() - 0.5) * this.aimError * 2));
+      const los = visible;
       const cone = 0.18 + (1 - this.skill) * 0.12;
       if (los && ang < cone && dist < 45) this.fireHold = 0.25 + this.skill * 0.4;
       this.fireHold -= dt;

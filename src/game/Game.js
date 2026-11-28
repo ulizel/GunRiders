@@ -80,6 +80,7 @@ export class Game {
     this.scene.add(this.world);
     this.arena = new Arena(def, this.world, this.gfx.preset);
     this.cameraRig.bounds = this.arena.half;
+    this.effects.debris.heightAt = this.arena.heightAt; // debris lands on terrain
     if (!this.gfx.sun) this.gfx.setupLights();
     this.props = new Props(this, def.props);
     this.hazards = new Hazards(this, def.hazards);

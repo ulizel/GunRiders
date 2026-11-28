@@ -53,7 +53,7 @@ export class Debris {
       if (d.life <= 0) { items.splice(i, 1); continue; }
       d.vy -= 28 * dt;
       d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-      const floor = d.size * 0.3;
+      const floor = (this.heightAt ? this.heightAt(d.x, d.z) : 0) + d.size * 0.3;
       if (d.y < floor) {
         d.y = floor;
         d.vy = Math.abs(d.vy) > 2 ? -d.vy * 0.35 : 0;

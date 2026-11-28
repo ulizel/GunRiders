@@ -95,10 +95,11 @@ export class Props {
   add(d) {
     const t = TYPES[d.type];
     const mesh = this.assets[d.type]();
-    mesh.position.set(d.x, 0, d.z);
+    const gy = this.game.arena.heightAt(d.x, d.z);
+    mesh.position.set(d.x, gy, d.z);
     mesh.rotation.y = d.rot || 0;
     this.game.world.add(mesh);
-    const top = t.size ? t.size[1] : t.height;
+    const top = gy + (t.size ? t.size[1] : t.height); // collider tops are absolute heights
     const col = t.size
       ? makeBox(d.x, d.z, t.size[0] / 2, t.size[2] / 2, d.rot || 0, top)
       : makeCircle(d.x, d.z, t.radius, top);

@@ -37,5 +37,15 @@ export function hasLineOfSight(game, ax, az, bx, bz, height = 1.2) {
       if (pointInCollider(ax + dx * t, az + dz * t, c)) return false;
     }
   }
+  // Terrain: hills and dunes block sight between two points ~1.3 m above the ground
+  const terrain = game.arena.terrain;
+  if (terrain) {
+    const ha = terrain.at(ax, az) + 1.3, hb = terrain.at(bx, bz) + 1.3;
+    const n = Math.ceil(len / 3);
+    for (let s = 1; s < n; s++) {
+      const t = s / n;
+      if (terrain.at(ax + dx * t, az + dz * t) > ha + (hb - ha) * t) return false;
+    }
+  }
   return true;
 }

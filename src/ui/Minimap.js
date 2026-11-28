@@ -1,4 +1,7 @@
 // Small radar: static layout drawn once per arena, riders drawn every frame.
+// Enemies appear only within the reveal radius (same as the off-screen arrows).
+/** Meters: enemies further away stay undisclosed (no radar dot, no off-screen arrow). */
+export const REVEAL = 55;
 
 export class Minimap {
   constructor(parent) {
@@ -51,8 +54,11 @@ export class Minimap {
       c.fillStyle = `#${p.t.color.toString(16).padStart(6, '0')}`;
       c.fillRect(S / 2 + p.x * k - 1.5, S / 2 + p.z * k - 1.5, 3, 3);
     }
+    const me = game.local;
     for (const v of game.vehicles) {
       if (!v.alive) continue;
+      // Radar range: enemies show up only when they're close
+      if (me && !v.isLocal && Math.hypot(v.body.x - me.body.x, v.body.z - me.body.z) > REVEAL) continue;
       const x = S / 2 + v.body.x * k, y = S / 2 + v.body.z * k;
       c.save();
       c.translate(x, y);

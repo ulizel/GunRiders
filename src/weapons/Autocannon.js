@@ -64,6 +64,8 @@ export class Autocannon {
     const p = v.localToWorld(m[0], m[1], m[2]);
     const dx = Math.sin(h), dz = Math.cos(h);
     game.projectiles.bullet(v, p.x, p.y, p.z, dx, dz, d.speed, d.damage * v.damageMult);
+    // On hills, tilt the shot toward the target's height (flat ground: no change)
+    if (t) { const tb = t.body, dist = Math.hypot(tb.x - p.x, tb.z - p.z); game.projectiles.items[game.projectiles.items.length - 1].vy = (tb.y + 0.9 - p.y) / Math.max(0.05, dist / d.speed); }
     game.effects.muzzle(p.x, p.y, p.z, dx, dz);
     game.audio.play('gun', p, v.isLocal ? 0.8 : 0.5);
     v.recoil = 1;

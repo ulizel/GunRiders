@@ -247,15 +247,18 @@ export class Vehicle {
 
     // Chassis lean from lateral motion/steering and pitch from throttle + ground slope
     const heightAt = this.game.arena.heightAt;
-    let slope = 0;
+    let slope = 0, bank = 0;
     if (b.grounded) {
       const L = this.def.physics.length * 0.45;
       const hf = heightAt(b.x + b.fx * L, b.z + b.fz * L), hb = heightAt(b.x - b.fx * L, b.z - b.fz * L);
       slope = -Math.atan2(hf - hb, L * 2);
+      // Side slope: sample left/right of the car so it leans with dunes and hills
+      const Wd = this.def.physics.width * 0.5, rxv = Math.cos(b.h), rzv = -Math.sin(b.h);
+      bank = Math.atan2(heightAt(b.x + rxv * Wd, b.z + rzv * Wd) - heightAt(b.x - rxv * Wd, b.z - rzv * Wd), Wd * 2);
     } else {
       slope = clamp(-b.vy * 0.025, -0.35, 0.35);
     }
-    const lean = clamp(b.w * b.vF * 0.009, -0.16, 0.16);
+    const lean = clamp(b.w * b.vF * 0.009, -0.16, 0.16) + bank;
     const squat = clamp((this.controls.throttle > 0 ? -0.04 : 0) + (this.controls.throttle < 0 && b.vF > 2 ? 0.05 : 0) + (b.boosting ? -0.05 : 0), -0.08, 0.08);
     const k = dt > 0 ? 1 : 0;
     this.roll = k ? damp(this.roll, lean, 8, dt) : lean;

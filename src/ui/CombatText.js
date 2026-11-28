@@ -5,6 +5,7 @@
 // and nothing for cars far from the player. Important texts (wrecks, switches) always win.
 
 import * as THREE from 'three';
+import { iconFor } from './icons.js';
 
 const PHRASES = {
   hit: ['OUCH!', 'BONK!', 'OOF!', 'THWACK!', 'YIKES!', 'DENTED!', 'KLONK!'],
@@ -57,7 +58,7 @@ export class CombatText {
   }
 
   /** Show `text` above vehicle `v`. style: size (sm|md|lg) + tone (dealt|taken|neutral|cold|death|switch). */
-  show(v, text, { size = 'md', tone = 'neutral', important = false, follow = false, life = 0.95, color = null } = {}) {
+  show(v, text, { size = 'md', tone = 'neutral', important = false, follow = false, life = 0.95, color = null, icon = null } = {}) {
     const g = this.game, me = g.local;
     if (!v || !me) return;
     if (!important) {
@@ -74,7 +75,7 @@ export class CombatText {
     if (!follow) this.lastFor.set(v, g.time); // the switch tag doesn't throttle combat words
     Object.assign(it, { vehicle: v, follow, important, life, max: life, ox: (Math.random() - 0.5) * 30 });
     it.pos.copy(v.root.position);
-    it.span.textContent = text;
+    if (icon) it.span.innerHTML = `<i class="ftico">${iconFor(icon)}</i>${text}`; else it.span.textContent = text;
     it.el.className = `ft ${size} ${tone}`;
     it.el.style.setProperty('--c', color || '');
     it.el.classList.add('on');
@@ -114,7 +115,7 @@ export class CombatText {
     ev.on('ultimate:used', ({ vehicle }) => this.say(vehicle, 'ult', { size: 'lg', tone: vehicle.isLocal ? 'dealt' : 'neutral', important: vehicle.isLocal }));
     ev.on('loadout:switch', ({ vehicle, slot }) => {
       if (!vehicle.isLocal) return;
-      this.show(vehicle, slot.name, { size: 'md', tone: 'switch', important: true, follow: true, life: 0.85, color: `#${slot.color.toString(16).padStart(6, '0')}` });
+      this.show(vehicle, slot.name, { size: 'md', tone: 'switch', important: true, follow: true, life: 0.85, icon: slot.id, color: `#${slot.color.toString(16).padStart(6, '0')}` });
     });
   }
 

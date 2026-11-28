@@ -36,7 +36,7 @@ export class Pickups {
     for (const d of list) {
       const t = PICKUP_TYPES[d.type];
       const g = new THREE.Group();
-      g.position.set(d.x, 0, d.z);
+      g.position.set(d.x, game.arena.heightAt(d.x, d.z), d.z);
       const icon = this.icon(d.type, glow(t.color, 2.2), frame);
       icon.position.y = 1.3;
       g.add(icon);
@@ -76,7 +76,7 @@ export class Pickups {
       for (const v of game.vehicles) {
         if (!v.alive) continue;
         const b = v.body;
-        if (b.y < 3 && Math.hypot(b.x - p.x, b.z - p.z) < 2.4 && p.t.can(v)) {
+        if (b.y - p.group.position.y < 3 && Math.hypot(b.x - p.x, b.z - p.z) < 2.4 && p.t.can(v)) {
           p.t.apply(v);
           p.active = false;
           p.timer = p.t.respawn;

@@ -1,3 +1,4 @@
+import { iconFor } from './icons.js';
 // On-screen controls for phones/tablets: floating joystick on the left half,
 // action buttons on the right. Multi-touch safe via pointer IDs.
 
@@ -14,7 +15,7 @@ export class TouchControls {
       <div class="stick-zone"><div class="stick-base"><div class="stick-knob"></div></div></div>
       <div class="tbtns">
         <button class="tbtn fire" data-b="fire"><span>FIRE</span></button>
-        <button class="tbtn use" data-b="use"><b class="iname">—</b><span class="icount"></span></button>
+        <button class="tbtn use" data-b="use"><i class="tico"></i><b class="iname">—</b><span class="icount"></span></button>
         <button class="tbtn prev" data-b="prev"><span>◀</span></button>
         <button class="tbtn next" data-b="next"><span>▶</span></button>
         <button class="tbtn ult" data-b="ultimate"><i class="cd"></i><span>ULT</span></button>
@@ -32,6 +33,7 @@ export class TouchControls {
     this.boostMeter = el.querySelector('.boost .meter');
     this.iname = el.querySelector('.use .iname');
     this.icount = el.querySelector('.use .icount');
+    this.tico = el.querySelector('.use .tico');
     this.stickId = null;
     this.taps = new Set();
 
@@ -104,7 +106,11 @@ export class TouchControls {
     this.ultCd.style.transform = `scaleY(${1 - st.ult})`;
     this.buttons.ultimate.classList.toggle('ready', st.ult >= 1);
     this.boostMeter.style.transform = `scaleY(${st.boost})`;
-    if (this.inameVal !== st.name) { this.iname.textContent = st.name; this.iname.style.color = st.color; this.inameVal = st.name; }
+    if (this.inameVal !== st.name) {
+      this.iname.textContent = st.name; this.iname.style.color = st.color; this.inameVal = st.name;
+      this.tico.innerHTML = iconFor(st.id); this.tico.style.color = st.color;
+      this.buttons.use.classList.remove('swap'); void this.buttons.use.offsetWidth; this.buttons.use.classList.add('swap');
+    }
     if (this.icountVal !== st.count) { this.icount.textContent = st.count; this.icountVal = st.count; }
     this.buttons.use.classList.toggle('empty', !st.ready);
   }

@@ -50,6 +50,8 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
 - **Cinderhalt Downtown** (6 x 6 blocks, ~336 m) — big street grid with open parks (hedge cover, ramps),
   maze districts of narrow passages, barrier chokepoints, alleys through every block, parking lots full of
   explosive wrecks, foundry yards with vents and the relay-pylon plaza.
+- **The Ashline Dunes** (~420 m) — open desert on a heightfield: rolling hills, dune fields, a flat salt pan
+  for high-speed fights, rock clusters for cover, wrecked trucks with fuel drums, gas vents, a water tower.
 - **Moods** — every arena can be played in neutral *Daylight* or at *Night Shift* (lamp pools,
   headlights). Chosen on the title screen.
 - **Last Rider Standing** — free-for-all: every sentry drone rides for itself, so drones fight each other
@@ -59,6 +61,12 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
 - **Energy moves** (one regenerating bar, every rider): Freeze bolt, Shield, Jump, rear Mine.
 - **Ultimate (F):** Emberjack's Ember Barrage, a five-shell mortar volley onto the nearest rivals. Charges from
   damage dealt, wrecks, drifting and slowly over time.
+- **Bots** play fair: they only know about enemies they can see (range + line of sight through buildings,
+  rocks and dunes) or that shot them, remember a last-seen spot briefly, and pick targets by distance,
+  health and threat. They attack with flanking, hunt, retreat when hurt, seek pickups and patrol, each with
+  its own personality and reaction time.
+- **HUD:** item carousel with icons (previous / current / next), status bars over every car that flare on
+  change, off-screen arrows and radar dots only for enemies within 55 m.
 - **Combat feel:** floating combat words (shuffled, rate-limited), item-switch tag above your car, hit
   feedback scaled by severity (flash, directional sparks, body chips, sound, body jolt, camera shake).
 - Pickups (labelled in the world): Repair, Volt Cell (boost + energy refill), the three weapons.
@@ -92,10 +100,10 @@ src/
   vehicles/             vehicle definitions (stats, handling, model builder) + registry
   weapons/              Autocannon, EmberBarrage (ultimate), Arsenal, EnergyMoves, Loadout (item list), Projectiles
   arenas/               arena definitions (layout, floor painter, landmarks), shared moods + registry
-  world/                Arena builder, Buildings (merged city blocks), Props, Hazards, Pickups
+  world/                Arena builder, Terrain (heightfield), Buildings (merged city blocks), Props, Hazards, Pickups
   fx/                   VFX (three.quarks presets), Effects facade (recipes: explosion, sparks, ...),
                         Debris, SkidMarks, Decals, Lightmaps (fake headlights / lamp pools), Weather (haze)
-  ui/                   HUD, Minimap, CombatText (floating words), Menu, TouchControls, keyHints
+  ui/                   HUD, Minimap, CombatText (floating words), Menu, TouchControls, keyHints, icons (SVG)
   story/lore.js         shared world text
 ```
 
@@ -105,7 +113,7 @@ src/
   then register it in `src/vehicles/index.js` (and `PLAYABLE`).
 - **Signature weapon:** add a class to `src/weapons/` with `update(dt, pressed, game)` and a static `def`,
   register it in `src/weapons/index.js`.
-- **Arena:** copy `src/arenas/provingPit.js` or `downtown.js` (ramps, blocks, pillars, buildings, props,
+- **Arena:** copy `src/arenas/provingPit.js`, `downtown.js` or `desert.js` (optional `terrain: { size, res, height(x, z) }`) (ramps, blocks, pillars, buildings, props,
   hazards, pickups, lamps, spawns, optional `nav` street nodes for bots, `paintGround`, `decorate`) and
   register it in `src/arenas/index.js` (+ `ARENA_ORDER`).
 - **Colors:** environment base colors live in `src/arenas/urbanPalette.js` (asphalt, sidewalks, walls,

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { makeBox, makeCircle } from '../physics/collision.js';
 import { poolTexture } from '../fx/Lightmaps.js';
 import { buildBuildings } from './Buildings.js';
+import { Terrain } from './Terrain.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -35,7 +36,9 @@ export class Arena {
     scene.add(this.group);
     this.colliders = [];
     this.half = def.half;
-    this.ramps = (def.ramps || []).map((r) => ({ ...r, c: Math.cos(r.rot), s: Math.sin(r.rot) }));
+    this.terrain = def.terrain ? new Terrain(def.terrain) : null;
+    // Ramps sit on whatever ground is under their low edge
+    this.ramps = (def.ramps || []).map((r) => ({ ...r, c: Math.cos(r.rot), s: Math.sin(r.rot), base: this.terrain ? this.terrain.at(r.x, r.z) : 0 }));
     this.heightAt = this.heightAt.bind(this);
     this.animated = [];
 
@@ -49,16 +52,17 @@ export class Arena {
     def.decorate?.(this, scene);
   }
 
-  /** Ground height at a point (ramps only; the arena floor is y=0). */
+  /** Ground height at a point: terrain (if any) plus ramps. */
   heightAt(x, z) {
-    let h = 0;
+    const ground = this.terrain ? this.terrain.at(x, z) : 0;
+    let h = ground;
     for (let i = 0; i < this.ramps.length; i++) {
       const r = this.ramps[i];
       const dx = x - r.x, dz = z - r.z;
       const lx = dx * r.c - dz * r.s;
       const lz = dx * r.s + dz * r.c;
       if (lx > -r.w / 2 && lx < r.w / 2 && lz > 0 && lz < r.l) {
-        const y = (lz / r.l) * r.h;
+        const y = r.base + (lz / r.l) * r.h;
         if (y > h) h = y;
       }
     }
@@ -78,9 +82,29 @@ export class Arena {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
-    const geo = new THREE.PlaneGeometry(extent, extent);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.05 });
+    let geo;
+    const t = this.terrain;
+    if (t) {
+      // Displaced ground: one vertex every ~4 m, shaded a little by height so crests read
+      const segs = Math.round(extent / 4);
+      geo = new THREE.PlaneGeometry(extent, extent, segs, segs);
+      geo.rotateX(-Math.PI / 2);
+      const p = geo.attributes.position, col = new Float32Array(p.count * 3);
+      const top = def.terrainShade || 12;
+      for (let i = 0; i < p.count; i++) {
+        const y = t.at(p.getX(i), p.getZ(i));
+        p.setY(i, y);
+        const [lo, hi] = def.terrainShadeRange || [0.9, 1.02];
+        const k = lo + (hi - lo) * Math.min(1, y / top);
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+    } else {
+      geo = new THREE.PlaneGeometry(extent, extent);
+      geo.rotateX(-Math.PI / 2);
+    }
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.05, vertexColors: !!t });
     const ground = new THREE.Mesh(geo, mat);
     ground.receiveShadow = true;
     this.group.add(ground);
@@ -95,11 +119,18 @@ export class Arena {
   buildPerimeter() {
     const def = this.def, h = this.half, t = 2;
     const wallH = def.wallHeight;
-    const add = (x, z, hx, hz) => this.colliders.push(makeBox(x, z, hx, hz, 0, wallH + 10));
+    const add = (x, z, hx, hz) => this.colliders.push(makeBox(x, z, hx, hz, 0, def.wallTop ?? wallH + 10));
     add(0, -h - t / 2, h + t, t / 2);
     add(0, h + t / 2, h + t, t / 2);
     add(-h - t / 2, 0, t / 2, h + t);
     add(h + t / 2, 0, t / 2, h + t);
+    if (def.perimeter === 'hidden') return; // natural boundary (e.g. dunes): solid but not drawn
+    return this.buildWallVisuals();
+  }
+
+  buildWallVisuals() {
+    const def = this.def, h = this.half, t = 2;
+    const wallH = def.wallHeight;
     // Visual wall segments
     const seg = 6, list = [], caps = [];
     for (let i = -h; i < h; i += seg) {
@@ -157,7 +188,7 @@ export class Arena {
       g.computeVertexNormals();
       g.translate(0, r.h / 2, r.l / 2);
       const m = new THREE.Mesh(g, mats.ramp);
-      m.position.set(r.x, 0, r.z);
+      m.position.set(r.x, r.base, r.z);
       m.rotation.y = r.rot;
       m.castShadow = true;
       m.receiveShadow = true;
