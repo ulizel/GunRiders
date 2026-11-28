@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { VehicleBody } from '../physics/VehicleBody.js';
 import { WEAPONS } from '../weapons/index.js';
 import { makeHeadlightCone } from '../fx/Lightmaps.js';
+import { applyRim } from './rimLight.js';
 import { clamp, damp, wrapAngle } from '../util/math.js';
 
 const CHARRED = new THREE.MeshStandardMaterial({ color: 0x1b1715, roughness: 0.95, metalness: 0.1, flatShading: true });
@@ -39,7 +40,7 @@ export class Vehicle {
     this.root.add(this.headlights);
     // Remember original materials so wrecks can be charred and later restored
     this.meshes = [];
-    this.root.traverse((o) => { if (o.isMesh) this.meshes.push({ mesh: o, material: o.material }); });
+    this.root.traverse((o) => { if (o.isMesh) { applyRim(o.material); this.meshes.push({ mesh: o, material: o.material }); } });
 
     this.primary = new WEAPONS[def.weapons.primary](this);
     this.special = new WEAPONS[def.weapons.special](this);

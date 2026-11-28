@@ -1,8 +1,9 @@
 // Effects facade: gameplay code asks for "an explosion here" and this composes
-// particles, debris, shockwave rings, scorch marks, light flash and camera shake.
+// particles (three.quarks presets), debris, shockwave rings, scorch decals, light flash,
+// screen effects and camera shake.
 
 import * as THREE from 'three';
-import { Particles } from './Particles.js';
+import { VFX } from './VFX.js';
 import { Debris } from './Debris.js';
 import { SkidMarks } from './SkidMarks.js';
 import { Decals } from './Decals.js';
@@ -10,7 +11,7 @@ import { Decals } from './Decals.js';
 const C = (hex) => new THREE.Color(hex);
 const COL = {
   white: C(0xfff4dc), yellow: C(0xffd27a), orange: C(0xff7a1f), red: C(0xc02a10), ember: C(0xff5a10),
-  smokeDark: C(0x1c1a19), smoke: C(0x4a4642), smokeLight: C(0x8a837a), dust: C(0x6f6152),
+  smokeDark: C(0x2a2624), smoke: C(0x5a5550), smokeLight: C(0x9a938a), dust: C(0x8a7a66),
   spark: C(0xffc860), blue: C(0x7fd6ff), cyan: C(0x45e0ff), green: C(0x7dff8a), black: C(0x000000),
 };
 export { COL as FX_COLORS };
@@ -23,8 +24,7 @@ export class Effects {
     this.renderer = renderer;
     this.cameraRig = cameraRig;
     this.audio = audio;
-    this.add = new Particles(scene, 2600, true);
-    this.smoke = new Particles(scene, 1600, false);
+    this.vfx = new VFX(scene);
     this.debris = new Debris(scene);
     this.skids = new SkidMarks(scene);
     this.decals = new Decals(scene);
@@ -70,54 +70,62 @@ export class Effects {
   }
 
   // ---------------- Effect recipes ----------------
+  // emit(preset, x, y, z, vx, vy, vz, life, size, r, g, b, a)
 
   muzzle(x, y, z, dx, dz) {
-    this.add.spawn(x, y, z, dx * 6, 0, dz * 6, 0.06, 1.4, 0.4, COL.white, COL.orange, 1, 2);
-    this.add.spawn(x + dx * 0.4, y, z + dz * 0.4, dx * 10 + rnd(2), rnd(1), dz * 10 + rnd(2), 0.08, 0.7, 0.2, COL.yellow, COL.ember, 0.9, 2);
+    const v = this.vfx;
+    v.emit('flash', x, y, z, dx * 4, 0, dz * 4, 0.07, 1.6, 1, 0.85, 0.55);
+    for (let i = 0; i < 2; i++) v.emit('spark', x, y, z, dx * 26 + rnd(4), rnd(2) + 1, dz * 26 + rnd(4), 0.12, 0.35);
   }
 
   sparks(x, y, z, nx, nz, count = 8, speed = 10, color = COL.spark) {
     count = this.n(count, x, z);
     for (let i = 0; i < count; i++) {
-      const s = speed * (0.4 + Math.random());
-      this.add.spawn(x, y, z, (nx + rnd(0.8)) * s, Math.random() * s * 0.8, (nz + rnd(0.8)) * s,
-        0.2 + Math.random() * 0.3, 0.35, 0.1, COL.white, color, 1, 3, 20);
+      const s = speed * (0.5 + Math.random());
+      this.vfx.emit('spark', x, y, z, (nx + rnd(0.8)) * s, (0.3 + Math.random()) * s * 0.7, (nz + rnd(0.8)) * s,
+        0.25 + Math.random() * 0.35, 0.28, color.r * 1.2, color.g * 1.2, color.b * 1.2);
     }
   }
 
   bulletImpact(x, y, z, nx, nz, onVehicle) {
-    this.sparks(x, y, z, nx, nz, onVehicle ? 5 : 4, 8);
-    this.add.spawn(x, y, z, 0, 0, 0, 0.07, 1.1, 0.3, COL.white, COL.orange, 0.9, 0);
-    if (!onVehicle) this.smoke.spawn(x, y, z, nx, 1, nz, 0.5, 0.6, 1.6, COL.dust, COL.smoke, 0.4, 2, -1);
+    this.sparks(x, y, z, nx, nz, onVehicle ? 5 : 4, 11);
+    this.vfx.emit('flash', x, y, z, 0, 0, 0, 0.06, onVehicle ? 1.4 : 1.0, 1, 0.8, 0.5);
+    if (!onVehicle) this.vfx.emit('smoke', x, y, z, nx, 1, nz, 0.6, 1.4, COL.dust.r, COL.dust.g, COL.dust.b, 0.45);
   }
 
   explosion(x, y, z, scale = 1, opts = {}) {
-    const n = (c) => this.n(c, x, z);
-    // Flash core
-    this.add.spawn(x, y + 0.5, z, 0, 0, 0, 0.18, 7 * scale, 10 * scale, COL.white, COL.orange, 1, 0);
-    // Fireball
-    for (let i = 0, c = n(26 * scale); i < c; i++) {
-      const a = Math.random() * Math.PI * 2, s = (4 + Math.random() * 9) * scale;
-      this.add.spawn(x + rnd(0.6), y + 0.5 + Math.random(), z + rnd(0.6), Math.cos(a) * s, 2 + Math.random() * 7 * scale, Math.sin(a) * s,
-        0.4 + Math.random() * 0.5, (2 + Math.random() * 2.2) * scale, 0.6 * scale, COL.yellow, COL.red, 1, 4, -2);
-    }
-    // Smoke column
-    for (let i = 0, c = n(16 * scale); i < c; i++) {
-      const a = Math.random() * Math.PI * 2, s = (1 + Math.random() * 4) * scale;
-      this.smoke.spawn(x + rnd(1), y + 0.8, z + rnd(1), Math.cos(a) * s, 2 + Math.random() * 4, Math.sin(a) * s,
-        1.4 + Math.random() * 1.4, 1.8 * scale, (4.5 + Math.random() * 2) * scale, COL.smoke, COL.smokeDark, 0.7, 1.4, -1.2);
-    }
-    // Sparks / embers
+    const v = this.vfx, n = (c) => this.n(c, x, z);
+    // 1. Flash: big white-hot star, sells the instant of impact
+    v.emit('flash', x, y + 0.8, z, 0, 0, 0, 0.16, 9 * scale, 1, 0.9, 0.7);
+    v.emit('glow', x, y + 0.6, z, 0, 0, 0, 0.35, 12 * scale, 1, 0.45, 0.12, 0.8);
+    // 2. Fireball: flipbook puffs boiling up and out
     for (let i = 0, c = n(18 * scale); i < c; i++) {
-      const a = Math.random() * Math.PI * 2, s = (8 + Math.random() * 16) * scale;
-      this.add.spawn(x, y + 0.6, z, Math.cos(a) * s, 4 + Math.random() * 12, Math.sin(a) * s,
-        0.5 + Math.random() * 0.8, 0.45, 0.15, COL.white, COL.ember, 1, 1.2, 22);
+      const a = Math.random() * Math.PI * 2, s = (3 + Math.random() * 8) * scale;
+      v.emit('fire', x + rnd(0.8), y + 0.5 + Math.random(), z + rnd(0.8), Math.cos(a) * s, 2 + Math.random() * 6 * scale, Math.sin(a) * s,
+        0.38 + Math.random() * 0.35, (2.6 + Math.random() * 2) * scale);
+    }
+    // 3. Smoke column, delayed feel via longer life and slower speed
+    for (let i = 0, c = n(12 * scale); i < c; i++) {
+      const a = Math.random() * Math.PI * 2, s = (1 + Math.random() * 3.5) * scale;
+      const k = 0.18 + Math.random() * 0.12;
+      v.emit('smoke', x + rnd(1.2), y + 1, z + rnd(1.2), Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s,
+        1.8 + Math.random() * 1.6, (5 + Math.random() * 3) * scale, k, k * 0.95, k * 0.9, 0.85);
+    }
+    // 4. Sparks and embers thrown wide
+    for (let i = 0, c = n(22 * scale); i < c; i++) {
+      const a = Math.random() * Math.PI * 2, s = (12 + Math.random() * 20) * scale;
+      v.emit('spark', x, y + 0.6, z, Math.cos(a) * s, 3 + Math.random() * 12, Math.sin(a) * s, 0.4 + Math.random() * 0.5, 0.35);
+    }
+    for (let i = 0, c = n(10 * scale); i < c; i++) {
+      const a = Math.random() * Math.PI * 2, s = (4 + Math.random() * 8) * scale;
+      v.emit('ember', x, y + 1, z, Math.cos(a) * s, 6 + Math.random() * 10, Math.sin(a) * s, 1.2 + Math.random() * 1.2, 0.35);
     }
     if (opts.debris !== false) this.debris.burst(x, y + 0.5, z, n(6 * scale), 9 * scale, 0.5 * scale, opts.debrisColors || [0x2a2522, 0x3d3530, 0x6a3a22]);
     this.ring(x, y, z, 9 * scale, 0.45, 0xffa860);
     this.scorch(x, y, z, 3.2 * scale);
     this.renderer.explosionFlash(x, y, z, scale);
     this.shake(0.35 + 0.3 * scale, x, z);
+    this.renderer.impactPulse?.(Math.min(1, 0.25 + 0.3 * scale) * Math.max(0, 1 - Math.hypot(x - this.focus.x, z - this.focus.z) / 45));
     this.audio.play(scale > 1.3 ? 'bigExplosion' : 'explosion', { x, z }, Math.min(1.4, 0.7 + scale * 0.4));
   }
 
@@ -126,44 +134,70 @@ export class Effects {
   }
 
   fireLick(x, y, z, size = 1) {
-    this.add.spawn(x + rnd(0.4 * size), y, z + rnd(0.4 * size), rnd(0.5), 2 + Math.random() * 3, rnd(0.5),
-      0.35 + Math.random() * 0.35, 1.3 * size, 0.3 * size, COL.yellow, COL.red, 0.9, 1, -3);
+    this.vfx.emit('fire', x + rnd(0.4 * size), y, z + rnd(0.4 * size), rnd(0.5), 1.5 + Math.random() * 2.5, rnd(0.5),
+      0.45 + Math.random() * 0.35, 1.5 * size);
+  }
+
+  /** Big column of vent flame. */
+  flameJet(x, z, r) {
+    for (let i = 0, n = this.n(4, x, z); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = Math.random() * r * 0.7;
+      this.vfx.emit('fire', x + Math.cos(a) * d, 0.3, z + Math.sin(a) * d, rnd(1.5), 14 + Math.random() * 10, rnd(1.5), 0.55 + Math.random() * 0.3, 2.6);
+    }
+    if (Math.random() < 0.4) this.vfx.emit('ember', x + rnd(r), 1, z + rnd(r), rnd(3), 10 + Math.random() * 8, rnd(3), 1.2, 0.3);
   }
 
   smokePuff(x, y, z, dark = false, size = 1) {
-    this.smoke.spawn(x + rnd(0.3), y, z + rnd(0.3), rnd(0.5), 1.5 + Math.random() * 1.5, rnd(0.5),
-      1 + Math.random() * 0.8, 0.8 * size, 2.6 * size, dark ? COL.smokeDark : COL.smoke, COL.smokeDark, dark ? 0.75 : 0.5, 1, -1);
+    const k = dark ? 0.16 : 0.42;
+    this.vfx.emit('smoke', x + rnd(0.3), y, z + rnd(0.3), rnd(0.5), 1.5 + Math.random() * 1.5, rnd(0.5),
+      1.1 + Math.random() * 0.8, 2.6 * size, k, k * 0.96, k * 0.92, dark ? 0.8 : 0.55);
+  }
+
+  /** Large slow haze bank (used by Weather). */
+  haze(x, y, z, vx, vz, color, alpha) {
+    this.vfx.emit('smoke', x, y, z, vx, 0.05, vz, 7 + Math.random() * 4, 24, color.r, color.g, color.b, alpha);
   }
 
   tireSmoke(x, y, z, vx, vz) {
-    this.smoke.spawn(x + rnd(0.2), y + 0.2, z + rnd(0.2), vx * 0.2 + rnd(0.6), 0.6 + Math.random(), vz * 0.2 + rnd(0.6),
-      0.7 + Math.random() * 0.5, 0.7, 2.4, COL.smokeLight, COL.smoke, 0.32, 1.5, -0.5);
+    const c = COL.smokeLight;
+    this.vfx.emit('smoke', x + rnd(0.2), y + 0.2, z + rnd(0.2), vx * 0.2 + rnd(0.6), 0.6 + Math.random(), vz * 0.2 + rnd(0.6),
+      0.8 + Math.random() * 0.5, 2.6, c.r, c.g, c.b, 0.3);
   }
 
   boostFlame(x, y, z, dx, dz, color = COL.cyan) {
-    this.add.spawn(x, y, z, -dx * 9 + rnd(0.8), rnd(0.5), -dz * 9 + rnd(0.8), 0.13 + Math.random() * 0.08, 0.9, 0.2, COL.white, color, 1, 3);
+    this.vfx.emit('glow', x, y, z, -dx * 10 + rnd(0.8), rnd(0.5), -dz * 10 + rnd(0.8), 0.14 + Math.random() * 0.08, 0.9, color.r * 1.6, color.g * 1.6, color.b * 1.6);
+    if (Math.random() < 0.5) this.vfx.emit('spark', x, y, z, -dx * 16 + rnd(2), rnd(1), -dz * 16 + rnd(2), 0.15, 0.2, color.r * 1.5, color.g * 1.5, color.b * 1.5);
+  }
+
+  /** Projectile trail puffs (glow + smoke) in a color. */
+  trailPuff(x, y, z, vx, vz, color, size = 0.7, smoke = 0.5) {
+    this.vfx.emit('glow', x, y, z, -vx * 0.08, 0.4, -vz * 0.08, 0.22, size, color.r * 1.4, color.g * 1.4, color.b * 1.4);
+    if (Math.random() < smoke) this.vfx.emit('smoke', x, y, z, 0, 0.6, 0, 0.9, 1.4, 0.35, 0.34, 0.33, 0.45);
   }
 
   dust(x, y, z, count = 6, size = 1) {
-    for (let i = 0, c = this.n(count, x, z); i < c; i++) {
+    const c = COL.dust;
+    for (let i = 0, n = this.n(count, x, z); i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 4;
-      this.smoke.spawn(x, y + 0.2, z, Math.cos(a) * s, 0.5 + Math.random(), Math.sin(a) * s, 0.7 + Math.random() * 0.5, 1 * size, 3 * size, COL.dust, COL.smoke, 0.4, 2.5, 0);
+      this.vfx.emit('smoke', x, y + 0.2, z, Math.cos(a) * s, 0.5 + Math.random(), Math.sin(a) * s, 0.8 + Math.random() * 0.5, 3.2 * size, c.r, c.g, c.b, 0.45);
     }
   }
 
   pickupBurst(x, y, z, color) {
     const c = new THREE.Color(color);
-    for (let i = 0; i < this.n(18); i++) {
-      const a = (i / 18) * Math.PI * 2;
-      this.add.spawn(x, y, z, Math.cos(a) * 7, 2 + Math.random() * 3, Math.sin(a) * 7, 0.5, 0.6, 0.1, COL.white, c, 1, 3);
+    for (let i = 0, n = this.n(16); i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.vfx.emit('spark', x, y, z, Math.cos(a) * 9, 2 + Math.random() * 3, Math.sin(a) * 9, 0.45, 0.3, c.r * 1.5, c.g * 1.5, c.b * 1.5);
     }
+    this.vfx.emit('flash', x, y, z, 0, 0, 0, 0.2, 4, c.r, c.g, c.b);
     this.ring(x, 0, z, 4, 0.35, color);
   }
 
+  particleCount() { return this.vfx.count(); }
+
   update(dt) {
-    const scale = this.renderer.pixelScale;
-    this.add.update(dt, scale);
-    this.smoke.update(dt, scale);
+    this.vfx.density = this.density;
+    this.vfx.update(dt);
     this.debris.update(dt);
     this.skids.update();
     for (const r of this.rings) {

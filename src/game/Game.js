@@ -18,6 +18,7 @@ import { Audio } from '../core/Audio.js';
 import { Effects } from '../fx/Effects.js';
 import { Weather } from '../fx/Weather.js';
 import { HEADLIGHT_MATERIAL } from '../fx/Lightmaps.js';
+import { setRim } from '../entities/rimLight.js';
 import { Arena } from '../world/Arena.js';
 import { Props } from '../world/Props.js';
 import { Hazards } from '../world/Hazards.js';
@@ -110,6 +111,7 @@ export class Game {
     this.gfx.applyMood(m);
     this.arena.applyMood(m);
     HEADLIGHT_MATERIAL.opacity = m.headlights;
+    setRim(m.rim?.color ?? 0xffe0c0, m.rim?.strength ?? 0.4);
     this.weather.setMood(m.haze);
     if (this.settings.mood !== id) { this.settings.mood = id; saveSettings(this.settings); }
   }
@@ -326,12 +328,14 @@ export class Game {
     // Camera & listener
     const lv = this.local;
     if (this.state === 'menu') {
+      this.gfx.followHeadlight(null);
       this.cameraRig.updateOrbit(dt, 0, 0);
       this.effects.focus.x = 0; this.effects.focus.z = 0;
     } else if (lv) {
       const b = lv.body, p = lv.root.position;
       this.cameraRig.update(vdt, { x: p.x, y: p.y, z: p.z, vx: b.vx, vz: b.vz, speed: b.speed }, b.boosting && lv.alive);
       this.effects.focus.x = p.x; this.effects.focus.z = p.z;
+      this.gfx.followHeadlight(lv);
       this.audio.listener.x = p.x; this.audio.listener.z = p.z;
       const active = this.state === 'playing' || this.state === 'countdown';
       this.audio.updateEngine(b.speed / b.p.boostSpeed, lv.controls.throttle, b.boosting, lv.alive ? lv.skidAmount || 0 : 0, active && lv.alive);

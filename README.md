@@ -51,7 +51,18 @@ Drifting refills boost. Gunfire bends toward targets in front of you. The mortar
 
 ## Architecture
 
-Plain ES modules + Three.js r170 (vendored in `vendor/three`). No bundler, no other dependencies.
+Plain ES modules, no bundler. Vendored (minified once, MIT-licensed) and wired through the import map in
+`index.html`:
+
+| Library | Version | Used for |
+|---|---|---|
+| three.js | r187 | rendering, native lighting (shadowed sun, hemisphere, PMREM environment, spot + point lights) |
+| postprocessing (pmndrs) | 6.39.6 | one merged effect pass: bloom (mipmap), tilt-shift, chromatic aberration, grade, Neutral tone mapping, vignette, grain |
+| three.quarks + quarks.core | 0.18.0 | batched particle VFX: stretched sparks, flipbook fire, smoke, embers, flashes, ribbon trails |
+
+Quality presets (`src/config.js`) scale all of it: *low* renders directly with Three's own Neutral tone mapping
+(no post, no shadows, no env map, no dynamic lights); *medium* (phone default) adds post, bloom, shadows and
+IBL; *high* adds 4× MSAA, grain and full-res shadows. Auto mode steps down if frames get slow.
 
 ```
 src/
@@ -59,17 +70,17 @@ src/
   config.js             global tunables, quality presets, settings persistence
   game/Game.js          systems owner, fixed-tick simulation, render loop, gameplay authority
   game/Match.js         mode rules: player slots, spawns, scoring, drone tiers
-  core/                 Renderer (lights, shadows, bloom, moods, auto quality), LookPass (tilt-shift + grade),
+  core/                 Renderer (lights, IBL, post stack, moods, auto quality), GradeEffect,
                         CameraRig, Input, Audio (synth), events
   physics/              VehicleBody (arcade dynamics), collision primitives, impulse contacts
-  entities/Vehicle.js   body + procedural model + weapons + health
+  entities/             Vehicle (body + procedural model + weapons + health), rimLight (fresnel rim shader)
   controllers/          LocalController (this device's input), BotController (AI)
   vehicles/             vehicle definitions (stats, handling, model builder) + registry
   weapons/              Autocannon, EmberMortar, SeekerLauncher, Projectiles, targeting/aim-assist
   arenas/               arena definitions (layout, floor painter, landmarks), shared moods + registry
   world/                Arena builder, Buildings (merged city blocks), Props, Hazards, Pickups
-  fx/                   Particles (GPU points), Debris, SkidMarks, Decals, Lightmaps (fake headlights /
-                        lamp pools), Weather (low haze), Effects facade
+  fx/                   VFX (three.quarks presets), Effects facade (recipes: explosion, sparks, ...),
+                        Debris, SkidMarks, Decals, Lightmaps (fake headlights / lamp pools), Weather (haze)
   ui/                   HUD, Minimap, Menu, TouchControls
   story/lore.js         shared world text
 ```
@@ -86,6 +97,8 @@ src/
 - **Mood:** add a preset to `src/arenas/moods.js` (lights, fog, grade, lamps/windows/headlights, haze)
   and reference it from an arena's `moods`.
 - **Pickup:** add an entry to `PICKUP_TYPES` in `src/world/Pickups.js`.
+- **Particle effect:** add a preset with `define()` in `src/fx/VFX.js` (texture, render mode, behaviors), then
+  a recipe method in `src/fx/Effects.js`. Gameplay code only ever calls Effects recipes.
 
 ### Multiplayer-ready design (networking not implemented yet)
 

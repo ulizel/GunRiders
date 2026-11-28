@@ -60,13 +60,7 @@ export class Hazards {
         if (Math.random() < 0.3) fx.smokePuff(v.x, 0.3, v.z, false, 1);
       } else {
         v.mat.emissiveIntensity = 5;
-        // Fire column
-        const n = fx.n(6, v.x, v.z);
-        for (let i = 0; i < n; i++) {
-          const a = Math.random() * Math.PI * 2, r = Math.random() * v.r * 0.8;
-          fx.add.spawn(v.x + Math.cos(a) * r, 0.3, v.z + Math.sin(a) * r, (Math.random() - 0.5) * 2, 12 + Math.random() * 10, (Math.random() - 0.5) * 2,
-            0.5 + Math.random() * 0.4, 2.4, 0.8, FIRE0, FIRE1, 1, 1.2, 0);
-        }
+        fx.flameJet(v.x, v.z, v.r);
         if (Math.random() < 0.4) fx.smokePuff(v.x, 5 + Math.random() * 4, v.z, true, 2);
         for (const veh of game.vehicles) {
           const b = veh.body;
@@ -107,5 +101,3 @@ export class Hazards {
   clear() { this.pools.length = 0; }
 }
 
-const FIRE0 = new THREE.Color(0xffd27a);
-const FIRE1 = new THREE.Color(0xc02a10);

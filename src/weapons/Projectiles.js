@@ -11,6 +11,8 @@ const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _e = new THREE.Euler();
+const ROCKET_TRAIL = new THREE.Color(0.35, 1.4, 2.0);  // HDR: ribbons glow under bloom
+const SHELL_TRAIL = new THREE.Color(2.2, 0.8, 0.2);
 
 export class Projectiles {
   constructor(game) {
@@ -55,12 +57,14 @@ export class Projectiles {
   }
 
   shell(owner, x, y, z, vx, vy, vz, def) {
-    this.items.push({ kind: 'shell', owner, x, y, z, vx, vy, vz, life: 4, def, mesh: this.takeMesh('shell') });
+    this.items.push({ kind: 'shell', owner, x, y, z, vx, vy, vz, life: 4, def, mesh: this.takeMesh('shell'),
+      trail: this.game.effects.vfx.trailStart(x, y, z, 0.55, SHELL_TRAIL) });
   }
 
   rocket(owner, x, y, z, h, target, def) {
     const s = def.speed;
-    this.items.push({ kind: 'rocket', owner, x, y, z, h, vx: Math.sin(h) * s, vy: 0, vz: Math.cos(h) * s, life: def.life, def, target, mesh: this.takeMesh('rocket'), arm: 0.12 });
+    this.items.push({ kind: 'rocket', owner, x, y, z, h, vx: Math.sin(h) * s, vy: 0, vz: Math.cos(h) * s, life: def.life, def, target, mesh: this.takeMesh('rocket'), arm: 0.12,
+      trail: this.game.effects.vfx.trailStart(x, y, z, 0.32, ROCKET_TRAIL) });
   }
 
   /** Returns the first vehicle overlapping the point (excluding owner). */
@@ -134,14 +138,15 @@ export class Projectiles {
 
       if (p.kind === 'rocket') {
         if (p.arm > 0) p.arm -= dt;
-        fx.add.spawn(p.x, p.y, p.z, -p.vx * 0.1, 0.5, -p.vz * 0.1, 0.18, 0.7, 0.2, FX_COLORS.white, FX_COLORS.cyan, 1, 2);
-        if (Math.random() < 0.6) fx.smoke.spawn(p.x, p.y, p.z, 0, 0.6, 0, 0.8, 0.4, 1.4, FX_COLORS.smokeLight, FX_COLORS.smoke, 0.35, 1, 0);
+        fx.vfx.trailMove(p.trail, p.x, p.y, p.z);
+        fx.trailPuff(p.x, p.y, p.z, p.vx, p.vz, FX_COLORS.cyan, 0.7, 0.6);
       } else if (p.kind === 'shell') {
-        fx.add.spawn(p.x, p.y, p.z, 0, 0, 0, 0.25, 1.1, 0.2, FX_COLORS.yellow, FX_COLORS.ember, 1, 0);
-        if (Math.random() < 0.5) fx.smoke.spawn(p.x, p.y, p.z, 0, 0.3, 0, 0.9, 0.5, 1.6, FX_COLORS.smoke, FX_COLORS.smokeDark, 0.5, 1, 0);
+        fx.vfx.trailMove(p.trail, p.x, p.y, p.z);
+        fx.trailPuff(p.x, p.y, p.z, p.vx, p.vz, FX_COLORS.ember, 1.1, 0.5);
       }
 
       if (dead) {
+        fx.vfx.trailEnd(p.trail);
         if (p.mesh) this.releaseMesh(p.kind, p.mesh);
         this.items[i] = this.items[this.items.length - 1];
         this.items.pop();
@@ -190,7 +195,7 @@ export class Projectiles {
   }
 
   clear() {
-    for (const p of this.items) if (p.mesh) this.releaseMesh(p.kind, p.mesh);
+    for (const p of this.items) { if (p.mesh) this.releaseMesh(p.kind, p.mesh); this.game.effects.vfx.trailEnd(p.trail); }
     this.items.length = 0;
     this.syncVisuals();
   }
