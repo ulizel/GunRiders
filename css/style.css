@@ -206,7 +206,10 @@ body[data-input="touch"] .feed { top: calc(60px + var(--sa-t)); }
   .plate-name { flex-direction: column; gap: 0; font-size: 10px; }
   .score { left: auto; right: calc(62px + var(--sa-r)); transform: none; gap: 8px; }
   .score small { font-size: 9px; letter-spacing: .04em; }
-  .actions { flex-wrap: nowrap; gap: 6px; }
+  .actions { flex-wrap: wrap; gap: 6px; }
+  .actions .btn { flex: 1 1 0; }
+  .actions .btn.primary { flex: 1 0 100%; }
+  .title-wrap { padding-bottom: calc(140px + var(--sa-b)); }
   .actions .btn { font-size: 11px; padding: 11px 10px; letter-spacing: .06em; }
   .actions .btn.primary { padding: 11px 22px; font-size: 16px; }
 }
@@ -324,3 +327,10 @@ kbd:empty { display: none; }
 
 /* touch: keep the plate clear of the centered score */
 .hud.is-touch .plate { width: min(230px, 32vw); }
+
+/* ---------- multiplayer ---------- */
+.panel.net input { font: inherit; font-size: 15px; color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid var(--line); padding: 8px 10px; min-width: 0; }
+.panel.net .ncode { width: 110px; text-transform: uppercase; letter-spacing: .12em; font-family: var(--font); }
+.ncodebig { color: var(--ink); letter-spacing: .1em; }
+.nlist { width: 100%; margin: 6px 0; }
+.nlist td { padding: 4px 8px; }

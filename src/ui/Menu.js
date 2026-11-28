@@ -20,6 +20,15 @@ export class Menu {
       else if (this.screen === 'results') { this.hide(); game.startMatch(this.vehicleId); }
     });
     this.showTitle();
+    // Invite links (#join=CODE) open the multiplayer screen directly
+    const m = location.hash.match(/^#join=([A-Za-z0-9]{5})$/);
+    if (m) this.showMultiplayer(m[1].toUpperCase());
+  }
+
+  /** Multiplayer code is a separate module, fetched only when this screen is opened. */
+  showMultiplayer(code = '') {
+    import('../net/NetMenu.js').then(({ showNetMenu }) => showNetMenu(this, code))
+      .catch(() => { this.showTitle(); });
   }
 
   start() {
@@ -59,6 +68,7 @@ export class Menu {
         </div>
         <div class="actions">
           <button class="btn primary" data-a="start">RIDE</button>
+          <button class="btn" data-a="multi">MULTIPLAYER</button>
           <button class="btn" data-a="settings">SETTINGS</button>
           <button class="btn" data-a="controls">CONTROLS</button>
         </div>
@@ -73,7 +83,7 @@ export class Menu {
       this.game.setMood(b.dataset.mood);
       this.el.querySelectorAll('[data-mood]').forEach((x) => x.classList.toggle('on', x === b));
     }));
-    this.wire({ start: () => this.start(), settings: () => this.showSettings('title'), controls: () => this.showControls('title') });
+    this.wire({ start: () => this.start(), multi: () => this.showMultiplayer(), settings: () => this.showSettings('title'), controls: () => this.showControls('title') });
   }
 
   /** End-of-match card: verdict, placing, a few numbers, rematch. */
