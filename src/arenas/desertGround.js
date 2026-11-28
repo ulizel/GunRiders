@@ -10,7 +10,7 @@
 //             salt pan and wherever they would get smaller than a few pixels (no shimmering)
 // Cost: one bake at load (~17k vertices) and ~20 ALU ops per ground pixel.
 
-import { BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial } from 'three';
 import { fbm, smoothstep } from '../world/Terrain.js';
 
 const BASE = 0.93; // overall tone, a touch under the texture so lit faces have headroom
@@ -20,7 +20,39 @@ const STEEP = [0.95, 0.86, 0.76];
 const PAN = [1.0, 1.0, 0.99];
 
 /** Called by Arena.buildGround for the desert: bake per-vertex data and patch the material. */
+/**
+ * Thin red line on the sand marking the playable edge (the hidden boundary wall sits at
+ * arena.half). One ribbon mesh draped over the terrain, one draw call.
+ */
+function addBoundary(arena) {
+  const t = arena.terrain, h = arena.half - 0.4, w = 0.2, step = 2;
+  const pts = [];
+  const side = (x0, z0, x1, z1) => {
+    const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / step);
+    for (let i = 0; i < n; i++) pts.push([x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n]);
+  };
+  side(-h, -h, h, -h); side(h, -h, h, h); side(h, h, -h, h); side(-h, h, -h, -h);
+  const N = pts.length, pos = new Float32Array(N * 2 * 3), idx = [];
+  for (let i = 0; i < N; i++) {
+    const [x, z] = pts[i], [nx, nz] = pts[(i + 1) % N], [px, pz] = pts[(i - 1 + N) % N];
+    let dx = nx - px, dz = nz - pz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    for (let s = 0; s < 2; s++) {
+      const o = (s ? w : -w), X = x - dz * o, Z = z + dx * o;
+      pos.set([X, t.at(X, Z) + 0.12, Z], (i * 2 + s) * 3);
+    }
+    const a = i * 2, b = ((i + 1) % N) * 2;
+    idx.push(a, a + 1, b, a + 1, b + 1, b);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const line = new Mesh(geo, new MeshBasicMaterial({ color: 0xe8392b, transparent: true, opacity: 0.5, depthWrite: false }));
+  line.renderOrder = 1;
+  arena.group.add(line);
+}
+
 export function decorateDesertGround(arena, mesh) {
+  addBoundary(arena);
   const t = arena.terrain, geo = mesh.geometry, p = geo.attributes.position, n = p.count;
   const col = geo.attributes.color.array;
   const shade = new Float32Array(n * 3); // x: ao, y: sun, z: ripple mask

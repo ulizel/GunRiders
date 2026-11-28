@@ -11,6 +11,7 @@ const _p = new THREE.Vector3();
 export class Debris {
   constructor(scene, max = 220) {
     this.max = max;
+    this.lifeScale = 1; // Ultra lets debris linger
     const geo = new THREE.IcosahedronGeometry(0.5, 0);
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.2, flatShading: true });
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
@@ -26,6 +27,7 @@ export class Debris {
   }
 
   spawn(x, y, z, vx, vy, vz, size, color, life = 3) {
+    life *= this.lifeScale;
     if (this.items.length >= this.max) this.items.shift();
     this.items.push({
       x, y, z, vx, vy, vz, size, life, maxLife: life,

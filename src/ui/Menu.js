@@ -92,7 +92,7 @@ export class Menu {
           <div><small>TIME</small><b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></div>
         </div>
         <button class="btn primary" data-a="again">RIDE AGAIN</button>
-        <button class="btn ghost" data-a="title">TITLE</button>
+        <button class="btn ghost" data-a="title">MAIN MENU</button>
       </div>`;
     this.wire({ again: () => { this.hide(); this.game.startMatch(this.vehicleId); }, title: () => this.game.quitToTitle() });
   }
@@ -106,7 +106,7 @@ export class Menu {
         <button class="btn primary" data-a="resume">RESUME</button>
         <button class="btn" data-a="settings">SETTINGS</button>
         <button class="btn" data-a="controls">CONTROLS</button>
-        <button class="btn ghost" data-a="quit">QUIT TO TITLE</button>
+        <button class="btn ghost" data-a="quit">MAIN MENU</button>
       </div>`;
     this.wire({
       resume: () => this.game.resume(),
@@ -120,11 +120,11 @@ export class Menu {
     const s = this.game.settings;
     this.screen = 'settings';
     this.el.className = `menu show pause`;
-    const q = ['auto', 'low', 'medium', 'high'];
+    const q = ['auto', 'low', 'medium', 'high', 'ultra'];
     this.el.innerHTML = `
       <div class="panel">
         <h2 class="ptitle">SETTINGS</h2>
-        <label class="row"><span>Graphics</span><select data-k="quality">${q.map((x) => `<option ${s.quality === x ? 'selected' : ''} value="${x}">${x.toUpperCase()}</option>`).join('')}</select></label>
+        <label class="row"><span>Graphics</span><select data-k="quality">${q.map((x) => `<option ${s.quality === x ? 'selected' : ''} value="${x}">${x === 'ultra' ? 'ULTRA (desktop GPU)' : x.toUpperCase()}</option>`).join('')}</select></label>
         <label class="row"><span>Sound</span><input type="checkbox" data-k="sound" ${s.sound ? 'checked' : ''}></label>
         <label class="row"><span>Screen shake</span><input type="checkbox" data-k="shake" ${s.shake ? 'checked' : ''}></label>
         <button class="btn" data-a="back">BACK</button>

@@ -42,6 +42,7 @@ export class Effects {
     }
     this.ringIdx = 0;
     this.density = 1;
+    this.onHeat = null; // (x, y, z, size, life): set only while Ultra is active (heat shimmer)
     this.focus = { x: 0, z: 0 };
   }
 
@@ -94,6 +95,7 @@ export class Effects {
   }
 
   explosion(x, y, z, scale = 1, opts = {}) {
+    this.onHeat?.(x, y, z, 4.5 * scale, 1.6);
     const v = this.vfx, n = (c) => this.n(c, x, z);
     // 1. Flash: big white-hot star, sells the instant of impact
     v.emit('flash', x, y + 0.8, z, 0, 0, 0, 0.16, 9 * scale, 1, 0.9, 0.7);
@@ -134,12 +136,14 @@ export class Effects {
   }
 
   fireLick(x, y, z, size = 1) {
+    this.onHeat?.(x, y, z, 2 * size, 0.6);
     this.vfx.emit('fire', x + rnd(0.4 * size), y, z + rnd(0.4 * size), rnd(0.5), 1.5 + Math.random() * 2.5, rnd(0.5),
       0.45 + Math.random() * 0.35, 1.5 * size);
   }
 
   /** Big column of vent flame. */
   flameJet(x, z, r, y = 0) {
+    this.onHeat?.(x, y + 3, z, r * 1.6, 0.5);
     for (let i = 0, n = this.n(4, x, z); i < n; i++) {
       const a = Math.random() * Math.PI * 2, d = Math.random() * r * 0.7;
       this.vfx.emit('fire', x + Math.cos(a) * d, y + 0.3, z + Math.sin(a) * d, rnd(1.5), 14 + Math.random() * 10, rnd(1.5), 0.55 + Math.random() * 0.3, 2.6);

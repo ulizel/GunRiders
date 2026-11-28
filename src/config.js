@@ -14,6 +14,8 @@ export const QUALITY_PRESETS = {
   low: { pixelRatio: 1, shadows: false, shadowSize: 512, post: false, bloom: false, msaa: 0, envMap: false, lights: false, particles: 0.5, groundTex: 1024 },
   medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, post: true, bloom: true, msaa: 0, envMap: true, lights: true, particles: 0.75, groundTex: 2048 },
   high: { pixelRatio: 2, shadows: true, shadowSize: 2048, post: true, bloom: true, msaa: 4, envMap: true, lights: true, particles: 1, groundTex: 4096 },
+  // Opt-in only (never picked by 'auto'): High + the lazily loaded extension in src/ultra/
+  ultra: { pixelRatio: 2, shadows: true, shadowSize: 4096, post: true, bloom: true, msaa: 4, envMap: true, lights: true, particles: 1, groundTex: 4096, ultra: true },
 };
 
 export const DEFAULT_QUALITY = isMobile ? 'medium' : 'high';

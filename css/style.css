@@ -39,7 +39,8 @@ body { touch-action: none; user-select: none; -webkit-user-select: none; overscr
 .boot-msg { color: var(--dim); font-size: 13px; letter-spacing: .2em; text-transform: uppercase; }
 
 /* ---------- menus ---------- */
-.menu { position: absolute; inset: 0; display: none; pointer-events: auto; overflow-y: auto; }
+/* menus sit above the touch layer, so the joystick zone never swallows a menu tap */
+.menu { position: absolute; inset: 0; display: none; pointer-events: auto; overflow-y: auto; z-index: 8; }
 .menu.show { display: flex; }
 .menu.title { background: linear-gradient(90deg, rgba(14, 8, 6, 0.92) 0%, rgba(14, 8, 6, 0.6) 55%, rgba(14, 8, 6, 0.1) 100%); }
 .menu.pause { background: rgba(10, 6, 5, 0.6); backdrop-filter: blur(4px); align-items: center; justify-content: center; }

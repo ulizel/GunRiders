@@ -41,6 +41,10 @@ export class Renderer {
     this.frameTimes = [];
     this.slowTimer = 0;
     this.pulse = 0;
+    this.shadowSpan = 92;     // m covered by the sun's shadow map
+    this.ultra = null;        // lazily imported extension (src/ultra/), only while Ultra is selected
+    this.ultraToken = 0;      // bumps on every enable/disable: stale imports are dropped
+    this.onNotice = null;     // (text) => void: quality fallbacks are told to the player
 
     this.onResize = this.onResize.bind(this);
     window.addEventListener('resize', this.onResize);
@@ -108,7 +112,7 @@ export class Renderer {
   /** Keep the shadow frustum centered on the action, snapped to texels to avoid shimmer. */
   followShadow(x, z) {
     const size = this.sun.shadow.mapSize.x || 1024;
-    const texel = 92 / size;
+    const texel = this.shadowSpan / size;
     const sx = Math.round(x / texel) * texel, sz = Math.round(z / texel) * texel;
     this.sun.target.position.set(sx, 0, sz);
     this.sun.position.set(sx + this.sunDir.x * 80, this.sunDir.y * 80, sz + this.sunDir.z * 80);
@@ -185,8 +189,43 @@ export class Renderer {
     }
     // Without the composer, Three applies the same neutral tone mapping itself.
     r.toneMapping = p.post ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+    if (p.ultra) this.enableUltra(); else this.disableUltra();
     this.onResize();
   }
+
+  /** Ultra is a separate module: fetched, compiled and allocated only when selected. */
+  enableUltra() {
+    if (this.ultra || this.ultraPending) return;
+    const token = ++this.ultraToken;
+    this.ultraPending = true;
+    import('../ultra/Ultra.js').then(({ Ultra, ultraUnsupported }) => {
+      if (token !== this.ultraToken || !this.preset.ultra) return; // switched away meanwhile
+      const why = ultraUnsupported(this.renderer);
+      if (why) return this.ultraFailed(`Ultra unavailable (${why}) · using High`);
+      this.ultra = new Ultra(this, this.game);
+    }).catch((e) => {
+      console.warn('[gunriders] ultra failed', e);
+      if (token === this.ultraToken) this.ultraFailed('Ultra failed to start · using High');
+    }).finally(() => { if (token === this.ultraToken) this.ultraPending = false; });
+  }
+
+  disableUltra() {
+    this.ultraToken++;          // cancels a pending import
+    this.ultraPending = false;
+    if (!this.ultra) return;
+    const u = this.ultra;
+    this.ultra = null;
+    try { u.dispose(); } catch (e) { console.warn('[gunriders] ultra dispose', e); }
+  }
+
+  ultraFailed(msg) {
+    this.disableUltra();
+    this.level = 'high';
+    this.applyQuality();
+    this.notify(msg);
+  }
+
+  notify(msg) { console.info('[gunriders]', msg); this.onNotice?.(msg); }
 
   onResize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -200,21 +239,32 @@ export class Renderer {
 
   /** Drop a quality level if we're consistently slow. */
   monitor(dt) {
-    if (!this.autoQuality) return;
+    if (!this.autoQuality && this.level !== 'ultra') return; // Ultra always keeps a safety net
     this.frameTimes.push(dt);
     if (this.frameTimes.length < 90) return;
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.frameTimes.length = 0;
-    const i = ORDER.indexOf(this.level);
+    const i = this.level === 'ultra' ? ORDER.length : ORDER.indexOf(this.level);
     if (avg > 1 / 45 && i > 0) {
       this.slowTimer++;
       if (this.slowTimer >= 2) {
         this.level = ORDER[i - 1];
         this.slowTimer = 0;
         this.applyQuality();
-        console.info('[gunriders] quality ->', this.level);
+        this.notify(`Graphics lowered to ${this.level.toUpperCase()} for smoother play`);
       }
     } else this.slowTimer = 0;
+  }
+
+  updateUltra(dt) {
+    try {
+      this.ultra.update(dt);
+      // A shader that failed to compile would leave a blank screen: bail out to High instead
+      if (this.ultra.frames === 3 && !this.ultra.checkPrograms()) this.ultraFailed('Ultra not supported by this GPU · using High');
+    } catch (e) {
+      console.warn('[gunriders] ultra update', e);
+      this.ultraFailed('Ultra stopped after an error · using High');
+    }
   }
 
   render(dt) {
@@ -226,6 +276,7 @@ export class Renderer {
       this.pulse = Math.max(0, this.pulse - dt * 3.5);
       const o = this.pulse * this.pulse * 0.006;
       this.chroma.offset.set(o, o * 0.6);
+      if (this.ultra) this.updateUltra(dt);
       this.composer.render(dt);
     } else {
       this.renderer.render(this.scene, this.camera);

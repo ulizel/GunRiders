@@ -93,12 +93,19 @@ Quality presets (`src/config.js`) scale all of it: *low* renders directly with T
 (no post, no shadows, no env map, no dynamic lights); *medium* (phone default) adds post, bloom, shadows and
 IBL; *high* adds 4× MSAA, grain and full-res shadows. Auto mode steps down if frames get slow.
 
+*Ultra* is opt-in only (Settings → Graphics; never chosen by Auto). It lives in `src/ultra/` and is imported
+only when selected: SSAO contact shading, a 4096 shadow map over a wider area, clearcoat car paint, heat
+shimmer around explosions/fire/boost exhaust, radial blur while boosting, SMAA, richer bloom and longer-lasting
+skid marks, scorches and debris. Leaving Ultra removes its passes and restores everything it touched.
+Unsupported GPUs, shader failures or slow frames drop it to High with an on-screen notice.
+
 ```
 src/
   main.js               boot + WebGL check
   config.js             global tunables, quality presets, settings persistence
   game/Game.js          systems owner, fixed-tick simulation, render loop, gameplay authority
   game/Match.js         mode rules: player slots, lives, eliminations, spawns, results
+  ultra/                opt-in Ultra graphics extension (lazy-loaded): Ultra, HeatBlurEffect
   core/                 Renderer (lights, IBL, post stack, moods, auto quality), GradeEffect,
                         CameraRig, Input, Audio (synth), events
   physics/              VehicleBody (arcade dynamics), collision primitives, impulse contacts

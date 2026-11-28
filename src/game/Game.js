@@ -42,6 +42,7 @@ export class Game {
     this.settings = loadSettings();
     this.events = new Events();
     this.gfx = new Renderer(canvas, this.settings);
+    this.gfx.game = this; // Ultra (when selected) reads vehicles/effects for visuals only
     this.scene = this.gfx.scene;
     this.cameraRig = new CameraRig(this.gfx.camera, this.settings);
     this.audio = new Audio(this.settings);
@@ -62,6 +63,7 @@ export class Game {
     this.match = new Match(this);
 
     this.hud = new HUD(uiRoot, this);
+    this.gfx.onNotice = (msg) => this.hud.toast(msg);
     this.menu = new Menu(uiRoot, this);
     this.bindEvents();
     this.startAttract();
