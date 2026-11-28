@@ -22,6 +22,9 @@
   --sa-r: env(safe-area-inset-right, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+/* inputs at 16px+ so iOS never auto-zooms when they get focus */
+input, select, textarea { font-size: max(16px, 1em) !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--body); }
 body { touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
 #app { position: fixed; inset: 0; }
