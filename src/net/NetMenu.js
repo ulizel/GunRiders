@@ -9,7 +9,7 @@ let session = null;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const savedName = () => { try { return localStorage.getItem('gunriders.name') || 'RIDER'; } catch { return 'RIDER'; } };
 
-export function showNetMenu(menu, joinCode = '') {
+export function showNetMenu(menu, joinCode = '', notice = '') {
   leave();
   menu.screen = 'net';
   menu.el.className = 'menu show pause';
@@ -19,7 +19,7 @@ export function showNetMenu(menu, joinCode = '') {
       <label class="row"><span>Your name</span><input class="nname" maxlength="14" value="${esc(savedName())}"></label>
       <button class="btn primary" data-a="create">CREATE ROOM</button>
       <div class="row"><input class="ncode" maxlength="5" placeholder="CODE" value="${esc(joinCode)}" autocapitalize="characters"><button class="btn" data-a="join">JOIN</button></div>
-      <p class="tip nstatus">Up to ${MAX_HUMANS} riders. Share the room code or link.</p>
+      <p class="tip nstatus">${notice ? esc(notice) : `Up to ${MAX_HUMANS} riders. Share the room code or link.`}</p>
       <button class="btn ghost" data-a="back">BACK</button>
     </div>`;
   const $ = (s) => menu.el.querySelector(s);
@@ -45,7 +45,10 @@ function showRoom(menu) {
       <h2 class="ptitle">ROOM <span class="ncodebig">${s.code}</span></h2>
       <button class="btn" data-a="copy">COPY INVITE LINK</button>
       <table class="ctl nlist"></table>
-      <p class="tip nstatus">${s.isHost ? 'Waiting for riders to join…' : 'Connected to the host.'}</p>
+      ${s.isHost ? `<p class="tip">Arena: ${esc(menu.game.arena.def.name)} (pick it on the title screen before creating the room)</p>
+      <label class="row"><span>Bots fill empty slots</span><input type="checkbox" class="nbots" checked></label>
+      <button class="btn primary" data-a="start" disabled>START MATCH</button>` : ''}
+      <p class="tip nstatus">${s.isHost ? 'Waiting for riders to join…' : 'Connected. Waiting for the host to start…'}</p>
       <button class="btn ghost" data-a="leave">LEAVE</button>
     </div>`;
   const render = () => {
@@ -56,7 +59,14 @@ function showRoom(menu) {
       const ping = l?.rtt.rel != null ? `${Math.round(l.rtt.rel)} / ${Math.round(l.rtt.fast ?? l.rtt.rel)} ms` : '';
       return `<tr><td>${esc(p.name)}</td><td>${p.role === 'host' ? 'HOST' : ''}</td><td>${esc(st)}${l?.error ? ` — ${esc(l.error)}` : ''}</td><td>${ping}</td></tr>`;
     }).join('');
+    const start = menu.el.querySelector('[data-a=start]');
+    if (start) start.disabled = ![...s.peers.values()].some((p) => p.link?.state === 'open');
   };
+  // Guests: the host's START arrives as a message
+  s.on('message', (from, m) => {
+    if (m.t !== 'start' || s.isHost || menu.screen !== 'net') return;
+    import('./NetGame.js').then(({ startClient }) => { menu.hide(); startClient(menu.game, s, m); });
+  });
   s.on('peers', render);
   s.on('status', (t) => { const el = menu.el.querySelector('.nstatus'); if (el) el.textContent = t; });
   s.on('closed', (why) => { if (menu.screen === 'net') { showNetMenu(menu); menu.el.querySelector('.nstatus').textContent = why; } });
@@ -64,6 +74,10 @@ function showRoom(menu) {
   menu.wire({
     copy: () => navigator.clipboard?.writeText(link).then(() => (menu.el.querySelector('.nstatus').textContent = 'Invite link copied'), () => {}),
     leave: () => showNetMenu(menu),
+    start: () => {
+      const bots = menu.el.querySelector('.nbots')?.checked ?? true;
+      import('./NetGame.js').then(({ startHost }) => { menu.hide(); startHost(menu.game, s, { bots }); });
+    },
   });
 }
 

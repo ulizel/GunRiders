@@ -151,13 +151,15 @@ export class Game {
     this.audio.sfxVolume = 0.25;
   }
 
-  startMatch(vehicleId = 'emberjack') {
+  /** `setup(match, localController)` lets an online match fill the roster instead. */
+  startMatch(vehicleId = 'emberjack', setup = null) {
     this.match.clear();
     this.projectiles.clear();
     this.hazards.clear();
     this.match = new Match(this);
     this.localController = new LocalController(this.input);
-    this.match.start(this.localController, vehicleId);
+    if (setup) setup(this.match, this.localController);
+    else this.match.start(this.localController, vehicleId);
     this.local = this.match.local.vehicle;
     this.cameraRig.snap(this.local.body.x, this.local.body.z);
     this.cameraRig.camera.fov = this.cameraRig.baseFov;
@@ -183,6 +185,9 @@ export class Game {
   }
 
   quitToTitle() {
+    const net = this.net;
+    this.net = null;
+    net?.end(); // online: leave the room and close every connection
     this.local = null;
     this.projectiles.clear();
     this.startAttract();
@@ -200,6 +205,7 @@ export class Game {
   // ---------------------------------------------------------------- authority (host-side rules)
 
   damage(v, amount, source, kind) {
+    if (this.net?.client) return; // online guests only show what the host decides
     if (!v.alive || amount <= 0) return;
     if (source && source !== v && source.team === v.team) return; // no friendly fire
     const r = v.applyDamage(amount, source);
@@ -280,6 +286,7 @@ export class Game {
   // ---------------------------------------------------------------- simulation
 
   tick(dt) {
+    if (this.net?.client) return this.net.tick(dt); // online guest: apply host state instead
     this.time += dt;
     const vs = this.vehicles;
     for (const v of vs) {
@@ -304,6 +311,7 @@ export class Game {
     this.pickups.update(dt, this.time);
     this.props.update(dt);
     this.match.update(dt);
+    this.net?.afterTick(dt); // online host: send state to guests
   }
 
   frame(now) {
@@ -312,7 +320,7 @@ export class Game {
     this.last = now;
     this.gfx.monitor(dt);
 
-    const running = this.state !== 'paused';
+    const running = this.state !== 'paused' || !!this.net; // online: the world never pauses
     if (running) {
       if (this.state === 'countdown') {
         const before = Math.ceil(this.countdown);

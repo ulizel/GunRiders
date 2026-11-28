@@ -17,7 +17,7 @@ export class Menu {
     this.el = el;
     game.events.on('input:confirm', () => {
       if (this.screen === 'title') this.start();
-      else if (this.screen === 'results') { this.hide(); game.startMatch(this.vehicleId); }
+      else if (this.screen === 'results' && !game.net) { this.hide(); game.startMatch(this.vehicleId); }
     });
     this.showTitle();
     // Invite links (#join=CODE) open the multiplayer screen directly
@@ -26,8 +26,8 @@ export class Menu {
   }
 
   /** Multiplayer code is a separate module, fetched only when this screen is opened. */
-  showMultiplayer(code = '') {
-    import('../net/NetMenu.js').then(({ showNetMenu }) => showNetMenu(this, code))
+  showMultiplayer(code = '', notice = '') {
+    import('../net/NetMenu.js').then(({ showNetMenu }) => showNetMenu(this, code, notice))
       .catch(() => { this.showTitle(); });
   }
 
@@ -101,7 +101,7 @@ export class Menu {
           <div><small>DAMAGE</small><b>${r.damage}</b></div>
           <div><small>TIME</small><b>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</b></div>
         </div>
-        <button class="btn primary" data-a="again">RIDE AGAIN</button>
+        ${this.game.net ? '' : '<button class="btn primary" data-a="again">RIDE AGAIN</button>'}
         <button class="btn ghost" data-a="title">MAIN MENU</button>
       </div>`;
     this.wire({ again: () => { this.hide(); this.game.startMatch(this.vehicleId); }, title: () => this.game.quitToTitle() });

@@ -44,14 +44,15 @@ export class Match {
     });
   }
 
-  get rivalsLeft() { return this.players.filter((p) => !p.human && !p.out).length; }
-  get rivalsTotal() { return this.players.filter((p) => !p.human).length; }
+  // Everyone except this device's rider (bots and, online, other humans)
+  get rivalsLeft() { return this.players.filter((p) => p !== this.local && !p.out).length; }
+  get rivalsTotal() { return this.players.filter((p) => p !== this.local).length; }
 
   /** Add a rider slot. `controller` decides who drives (local input, bot, future remote peer). */
-  addPlayer({ name, team, vehicleId, controller, human = false, palette, healthMult, damageMult, lives }) {
+  addPlayer({ id, name, team, vehicleId, controller, human = false, palette, healthMult, damageMult, lives }) {
     const game = this.game;
-    const vehicle = new Vehicle(VEHICLES[vehicleId], game, { name, team, isPlayer: human, controller, palette, healthMult, damageMult });
-    const p = { id: vehicle.id, name, team, controller, vehicle, kills: 0, deaths: 0, respawn: 0, human, lives: this.limited ? lives : Infinity, out: false, place: 0 };
+    const vehicle = new Vehicle(VEHICLES[vehicleId], game, { id, name, team, isPlayer: human, controller, palette, healthMult, damageMult });
+    const p = { id: vehicle.id, name, team, controller, vehicle, palette, kills: 0, deaths: 0, respawn: 0, human, lives: this.limited ? lives : Infinity, out: false, place: 0 };
     vehicle.player = p;
     this.players.push(p);
     game.vehicles.push(vehicle);
@@ -129,7 +130,10 @@ export class Match {
   checkEnd() {
     if (this.over) return;
     const me = this.local;
-    if (me?.out) this.finish(false, me.place);
+    if (this.multi) {
+      // Online: an eliminated host keeps hosting (spectating); the match ends at one survivor
+      if (this.players.filter((p) => !p.out).length <= 1) this.finish(!me.out, me.out ? me.place : 1);
+    } else if (me?.out) this.finish(false, me.place);
     else if (this.rivalsLeft === 0) this.finish(true, 1);
   }
 

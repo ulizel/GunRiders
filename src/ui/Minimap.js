@@ -97,7 +97,7 @@ export class Minimap {
     const me = game.local;
     this.drawPings(c, S, k, game, me);
     // Final showdown: the last rival is always on the radar, wherever it hides
-    const m = game.match, last = m?.players && m.rivalsLeft === 1 ? m.players.find((p) => !p.human && !p.out)?.vehicle : null;
+    const m = game.match, last = m?.players && m.rivalsLeft === 1 ? m.players.find((p) => p !== m.local && !p.out)?.vehicle : null;
     if (last?.alive && game.state !== 'menu') {
       const x = S / 2 + last.body.x * k, y = S / 2 + last.body.z * k, ph = (game.time / 0.8) % 1;
       c.strokeStyle = `rgba(255,74,42,${1 - ph})`;

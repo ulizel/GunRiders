@@ -106,11 +106,11 @@ export class Session {
   accept(conn) {
     if (this.closed) return conn.close();
     const name = String(conn.metadata?.name || 'RIDER').slice(0, 14);
-    const full = this.peers.size >= MAX_HUMANS - 1;
+    const full = this.locked || this.peers.size >= MAX_HUMANS - 1;
     const p = { id: conn.peer, name, role: 'guest' };
     if (!full) this.peers.set(p.id, p);
     const link = new Link(this, p.id, conn);
-    if (full) { link.onOpen = () => { link.send({ t: 'refuse', reason: 'full' }); setTimeout(() => link.close(), 500); }; return; }
+    if (full) { link.onOpen = () => { link.send({ t: 'refuse', reason: this.locked ? 'started' : 'full' }); setTimeout(() => link.close(), 500); }; return; }
     p.link = link;
     link.onOpen = () => { link.send({ t: 'welcome', id: p.id }); this.sendRoster(); };
     this.emit('peers');
@@ -125,7 +125,7 @@ export class Session {
   /** Control messages handled by the session itself; everything else goes to listeners. */
   onControl(from, m) {
     if (m.t === 'welcome' && this.joinWait) { const w = this.joinWait; this.joinWait = null; w.resolve(); return true; }
-    if (m.t === 'refuse') { this.joinFailed('Room is full (4 riders max)'); return true; }
+    if (m.t === 'refuse') { this.joinFailed(m.reason === 'started' ? 'That match has already started' : 'Room is full (4 riders max)'); return true; }
     if (m.t === 'roster' && !this.isHost) {
       const host = this.peers.get(this.hostId);
       for (const id of [...this.peers.keys()]) if (id !== this.hostId) this.peers.delete(id);

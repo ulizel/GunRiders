@@ -79,13 +79,20 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
   feedback scaled by severity (flash, directional sparks, body chips, sound, body jolt, camera shake).
 - Pickups (labelled in the world): Repair, Volt Cell (boost + energy refill), the three weapons.
 
-## Multiplayer (in progress: Phase 0′, connectivity)
+## Multiplayer (early: rooms + host-authoritative play)
 
 Private rooms for up to 4 riders, host-authoritative over WebRTC, with **no accounts or servers to run**:
 PeerJS's free public cloud introduces the browsers (`0.peerjs.com`) and provides a free TURN relay for networks
 that block direct links. Open MULTIPLAYER → CREATE ROOM, share the 5-letter code or invite link, others JOIN.
 Game data then flows peer-to-peer. PeerJS is bundled in `vendor/peerjs/` and, like all of `src/net/`, is
 loaded only when the MULTIPLAYER screen is opened.
+
+The host picks the arena on the title screen, opens MULTIPLAYER → CREATE ROOM, and presses START MATCH once
+riders have joined (bots optionally fill the rest). Guests send inputs; the host runs the match and streams state.
+No client-side prediction yet, so guests feel their own round-trip latency.
+
+Connection troubleshooting: open [`net-test.html`](https://ulizel.github.io/GunRiders/net-test.html) on each device
+(*Check network*, then *Host* / *Join*) — it logs every step and the exact error.
 
 Testing hooks: `?relay=1` forces connections through the TURN relay (the room list shows *local / direct /
 relay* per link); `?peer=localhost:9000` uses a local PeerServer (`npx peer --port 9000`) instead of the cloud.

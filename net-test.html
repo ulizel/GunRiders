@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GUNRIDERS net test</title>
+<style>
+  body { margin: 0; padding: 16px; background: #141414; color: #eee; font: 15px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 10px; }
+  button, input { font: inherit; padding: 10px 14px; margin: 4px 4px 4px 0; border-radius: 6px; border: 1px solid #555; background: #262626; color: #eee; }
+  input { width: 110px; text-transform: uppercase; }
+  #log { white-space: pre-wrap; font: 12px/1.45 ui-monospace, monospace; background: #000; padding: 10px; border-radius: 6px; margin-top: 10px; min-height: 200px; }
+  .ok { color: #7f7; } .bad { color: #f77; }
+</style>
+</head>
+<body>
+<h1>GUNRIDERS connection test</h1>
+<p>1) Press <b>Check network</b> on each device. 2) Device A: <b>Host</b>. 3) Device B: enter the code, <b>Join</b>. Use <b>Copy log</b> to share results.</p>
+<button id="check">Check network</button>
+<button id="host">Host</button>
+<input id="code" maxlength="5" placeholder="CODE"><button id="join">Join</button>
+<button id="copy">Copy log</button>
+<div id="log"></div>
+<script type="module">
+import { Peer, util } from './vendor/peerjs/peerjs.min.js';
+const logEl = document.getElementById('log'), t0 = performance.now();
+const log = (msg, cls = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s  ${msg}`; logEl.appendChild(d); };
+log(`browser: ${navigator.userAgent}`);
+log(`WebRTC: ${typeof RTCPeerConnection === 'function' ? 'yes' : 'NO'} · PeerJS sees: ${util.browser} ${util.browserVersion} · supported: ${JSON.stringify(util.supports)}`);
+const PREFIX = 'gunriders-test-';
+let peer = null;
+
+// Gather ICE candidates with PeerJS's default STUN + free TURN servers, without any signaling
+document.getElementById('check').onclick = async () => {
+  log('checking STUN / TURN reachability…');
+  const pc = new RTCPeerConnection(util.defaultConfig);
+  pc.createDataChannel('x');
+  const seen = new Set();
+  pc.onicecandidate = (e) => { if (e.candidate?.candidate) { const typ = / typ (\w+)/.exec(e.candidate.candidate)?.[1]; const proto = e.candidate.protocol || ''; if (!seen.has(typ + proto)) { seen.add(typ + proto); log(`  candidate: ${typ} ${proto}`); } } };
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise((r) => { const t = setTimeout(r, 10000); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && (clearTimeout(t), r()); });
+  const has = (k) => [...seen].some((s) => s.startsWith(k));
+  log(`STUN (public address): ${has('srflx') ? 'OK' : 'not found'}`, has('srflx') ? 'ok' : 'bad');
+  log(`TURN relay (PeerJS free): ${has('relay') ? 'OK' : 'NOT reachable'}`, has('relay') ? 'ok' : 'bad');
+  pc.close();
+};
+
+function openPeer(id) {
+  return new Promise((resolve, reject) => {
+    log(`connecting to public signaling server 0.peerjs.com${id ? ' as ' + id : ''}…`);
+    const p = new Peer(id, { debug: 1 });
+    const t = setTimeout(() => reject(new Error('timeout after 15 s (server unreachable?)')), 15000);
+    p.on('open', (pid) => { clearTimeout(t); log(`signaling OK, my id: ${pid}`, 'ok'); resolve(p); });
+    p.on('error', (e) => { clearTimeout(t); log(`peer error: ${e.type} — ${e.message}`, 'bad'); reject(e); });
+    p.on('disconnected', () => log('signaling socket disconnected', 'bad'));
+  });
+}
+
+function watch(conn) {
+  const pc = conn.peerConnection;
+  pc.addEventListener('iceconnectionstatechange', () => log(`ICE: ${pc.iceConnectionState}`, pc.iceConnectionState === 'failed' ? 'bad' : ''));
+  pc.addEventListener('connectionstatechange', () => log(`connection: ${pc.connectionState}`, pc.connectionState === 'connected' ? 'ok' : pc.connectionState === 'failed' ? 'bad' : ''));
+  conn.on('open', async () => {
+    log(`data channel OPEN with ${conn.peer}`, 'ok');
+    try {
+      const st = await pc.getStats(); let pair = null;
+      st.forEach((r) => { if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || !pair)) pair = r; });
+      log(`route: local ${st.get(pair?.localCandidateId)?.candidateType} ↔ remote ${st.get(pair?.remoteCandidateId)?.candidateType}`, 'ok');
+    } catch { /* stats unavailable */ }
+    setInterval(() => conn.send(JSON.stringify({ ping: performance.now() })), 1000);
+  });
+  conn.on('data', (d) => {
+    const m = JSON.parse(d);
+    if (m.ping) conn.send(JSON.stringify({ pong: m.ping }));
+    if (m.pong) log(`ping ${Math.round(performance.now() - m.pong)} ms`);
+  });
+  conn.on('close', () => log('data channel closed', 'bad'));
+  conn.on('error', (e) => log(`connection error: ${e.type || ''} ${e.message}`, 'bad'));
+}
+
+document.getElementById('host').onclick = async () => {
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+  try { peer = await openPeer(PREFIX + code); } catch { return; }
+  log(`ROOM CODE: ${code}  (enter it on the other device)`, 'ok');
+  peer.on('connection', (conn) => { log(`incoming connection from ${conn.peer}`); watch(conn); });
+};
+
+document.getElementById('join').onclick = async () => {
+  const code = document.getElementById('code').value.trim().toUpperCase();
+  if (code.length !== 5) return log('enter the 5-letter code', 'bad');
+  try { peer = await openPeer(); } catch { return; }
+  log(`connecting to host ${PREFIX + code}…`);
+  watch(peer.connect(PREFIX + code, { reliable: true, serialization: 'raw' }));
+};
+
+document.getElementById('copy').onclick = () => navigator.clipboard?.writeText(logEl.innerText).then(() => log('log copied'), () => log('copy failed: select and copy manually'));
+</script>
+</body>
+</html>
