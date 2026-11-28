@@ -96,10 +96,18 @@ export class Minimap {
     }
     const me = game.local;
     this.drawPings(c, S, k, game, me);
+    // Final showdown: the last rival is always on the radar, wherever it hides
+    const m = game.match, last = m?.players && m.rivalsLeft === 1 ? m.players.find((p) => !p.human && !p.out)?.vehicle : null;
+    if (last?.alive && game.state !== 'menu') {
+      const x = S / 2 + last.body.x * k, y = S / 2 + last.body.z * k, ph = (game.time / 0.8) % 1;
+      c.strokeStyle = `rgba(255,74,42,${1 - ph})`;
+      c.lineWidth = 1.5;
+      c.beginPath(); c.arc(x, y, 4 + ph * 7, 0, Math.PI * 2); c.stroke();
+    }
     for (const v of game.vehicles) {
       if (!v.alive) continue;
-      // Radar range: enemies show up only when they're close
-      if (me && !v.isLocal && Math.hypot(v.body.x - me.body.x, v.body.z - me.body.z) > REVEAL) continue;
+      // Radar range: enemies show up only when they're close (except the last rival)
+      if (me && !v.isLocal && v !== last && Math.hypot(v.body.x - me.body.x, v.body.z - me.body.z) > REVEAL) continue;
       const x = S / 2 + v.body.x * k, y = S / 2 + v.body.z * k;
       c.save();
       c.translate(x, y);

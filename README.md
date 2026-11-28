@@ -74,6 +74,7 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
 - **HUD:** item carousel with icons (previous / current / next), status bars over every car that flare on
   change, off-screen arrows and radar dots only for enemies within 55 m. Fights between other riders beyond
   that range show as a pulsing ring over the rough area on the minimap, fading a few seconds after they stop.
+  When only one rival remains, it is always shown on the minimap (with a pulse) wherever it is.
 - **Combat feel:** floating combat words (shuffled, rate-limited), item-switch tag above your car, hit
   feedback scaled by severity (flash, directional sparks, body chips, sound, body jolt, camera shake).
 - Pickups (labelled in the world): Repair, Volt Cell (boost + energy refill), the three weapons.
