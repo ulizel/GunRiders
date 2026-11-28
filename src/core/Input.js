@@ -1,5 +1,5 @@
 // Unified input: keyboard, gamepad and touch all resolve to the same control intent:
-//   { throttle, steer, handbrake, boost, fire, special, weapon, cycle, freeze, shield, jump, mine }
+//   { throttle, steer, handbrake, boost, fire, use, prev, next, ultimate }
 // Touch uses "point to steer": the stick gives a world direction and the car turns toward it.
 
 import { clamp, wrapAngle } from '../util/math.js';
@@ -13,20 +13,18 @@ const KEYS = {
   right: ['KeyD', 'ArrowRight'],
   handbrake: ['Space'],
   boost: ['ShiftLeft', 'ShiftRight'],
-  fire: ['KeyJ', 'KeyZ'],
-  special: ['KeyK', 'KeyX'],
-  weapon: ['KeyL', 'KeyC', 'KeyQ'],
-  cycle: ['KeyE', 'Tab'],
-  freeze: ['Digit1', 'Numpad1'],
-  shield: ['Digit2', 'Numpad2'],
-  jump: ['Digit3', 'Numpad3'],
-  mine: ['Digit4', 'Numpad4'],
+  fire: ['KeyJ'],
+  use: ['KeyK'],
+  prev: ['KeyQ'],
+  next: ['KeyE'],
+  ultimate: ['KeyF'],
 };
 
 export class Input {
   constructor(root, events) {
     this.events = events;
     this.down = new Set();
+    this.tapped = new Set();
     this.mouse = { left: false, right: false };
     this.mode = 'keyboard'; // 'keyboard' | 'touch' | 'gamepad'
     this.touch = new TouchControls(root, () => this.setMode('touch'));
@@ -35,10 +33,11 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.down.add(e.code);
+      this.tapped.add(e.code); // latched until read: a tap shorter than one tick still counts
       this.setMode('keyboard');
       if (e.code === 'Escape' || e.code === 'KeyP') events.emit('input:pause');
       if (e.code === 'Enter') events.emit('input:confirm');
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => { this.down.clear(); this.mouse.left = this.mouse.right = false; });
@@ -52,6 +51,9 @@ export class Input {
       if (e.button === 2) this.mouse.right = false;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Mouse wheel switches items (one step per notch, consumed by the next read)
+    this.wheel = 0;
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.wheel = Math.sign(e.deltaY); }, { passive: false });
     this.touch.onPause = () => events.emit('input:pause');
   }
 
@@ -62,7 +64,7 @@ export class Input {
     this.events.emit('input:mode', m);
   }
 
-  key(name) { return KEYS[name].some((k) => this.down.has(k)); }
+  key(name) { return KEYS[name].some((k) => this.down.has(k) || this.tapped.has(k)); }
 
   readGamepad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -80,10 +82,10 @@ export class Input {
         handbrake: b(0),
         boost: b(2),
         fire: b(5) || b(1),
-        special: b(4),
-        weapon: b(3),
-        cycle: b(11) || b(8),
-        freeze: b(12), shield: b(15), mine: b(13), jump: b(14),
+        use: b(4),
+        prev: b(14),
+        next: b(15),
+        ultimate: b(3),
       };
     }
     return null;
@@ -118,10 +120,8 @@ export class Input {
       c.handbrake = t.drift || (t.stickActive && t.stickMag > 0.5 && Math.abs(this.lastDiff || 0) > 1.35 && body.speed > 10);
       c.boost = t.boost;
       c.fire = t.fire;
-      c.special = t.special;
-      c.weapon = t.weapon;
-      c.cycle = t.cycle;
-      c.freeze = t.freeze; c.shield = t.shield; c.jump = t.jump; c.mine = t.mine;
+      c.use = t.use || this.touch.take('use'); c.prev = t.prev || this.touch.take('prev');
+      c.next = t.next || this.touch.take('next'); c.ultimate = t.ultimate || this.touch.take('ultimate');
     } else if (this.mode === 'gamepad' && pad) {
       Object.assign(c, pad);
     } else {
@@ -130,10 +130,12 @@ export class Input {
       c.handbrake = this.key('handbrake');
       c.boost = this.key('boost');
       c.fire = this.key('fire') || this.mouse.left;
-      c.special = this.key('special') || this.mouse.right;
-      c.weapon = this.key('weapon');
-      c.cycle = this.key('cycle');
-      c.freeze = this.key('freeze'); c.shield = this.key('shield'); c.jump = this.key('jump'); c.mine = this.key('mine');
+      c.use = this.key('use') || this.mouse.right;
+      c.prev = this.key('prev') || this.wheel < 0;
+      c.next = this.key('next') || this.wheel > 0;
+      c.ultimate = this.key('ultimate');
+      this.wheel = 0; // one switch per wheel notch
+      this.tapped.clear();
     }
     return c;
   }

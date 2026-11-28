@@ -8,7 +8,7 @@ import { ARSENAL } from '../weapons/Arsenal.js';
 const weaponPickup = (id) => ({
   label: ARSENAL[id].label, color: ARSENAL[id].color, respawn: 12, weapon: id,
   can: (v) => v.arsenal.canTake(id),
-  apply: (v) => v.arsenal.give(id),
+  apply: (v) => { v.arsenal.give(id); v.loadout.onPickup(id); }, // auto-select what you just grabbed
 });
 
 export const PICKUP_TYPES = {

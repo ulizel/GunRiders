@@ -21,8 +21,10 @@ export class BotController {
 
   update(dt, v, game) {
     const c = v.controls, b = v.body;
-    c.fire = c.special = c.weapon = c.cycle = c.boost = c.handbrake = false;
-    c.freeze = c.shield = c.jump = c.mine = false;
+    c.fire = c.use = c.prev = c.next = c.ultimate = c.boost = c.handbrake = false;
+    c.select = null;
+    // Bots pick an item by id and press "use", exactly like a player switching then firing
+    const useItem = (id) => { c.select = id; c.use = true; };
 
     // --- Target selection ---
     this.retarget -= dt;
@@ -104,7 +106,7 @@ export class BotController {
     if (Math.abs(diff) > 1.0 && b.vF > 12 && this.skill > 0.3) c.handbrake = true;
 
     // --- Defensive energy: shield when under fire and hurt ---
-    if (game.time - v.lastAttackTime < 0.4 && hp < 0.6 && v.energy.can('shield') && Math.random() < 0.08 * this.skill) c.shield = true;
+    if (game.time - v.lastAttackTime < 0.4 && hp < 0.6 && v.energy.can('shield') && Math.random() < 0.08 * this.skill) useItem('shield');
 
     // --- Unstick ---
     if (this.reverse > 0) {
@@ -116,7 +118,7 @@ export class BotController {
       if (c.throttle > 0 && b.speed < 2 && b.grounded) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
       if (this.stuck > 0.9) {
         this.stuck = 0; this.reverse = 0.9 + Math.random() * 0.5; this.reverseSteer = Math.random() < 0.5 ? -1 : 1;
-        if (v.energy.can('jump') && Math.random() < 0.3) c.jump = true; // sometimes hop out instead
+        if (v.energy.can('jump') && Math.random() < 0.3) useItem('jump'); // sometimes hop out instead
       }
     }
 
@@ -132,15 +134,16 @@ export class BotController {
       if (los && ang < cone && dist < 45) this.fireHold = 0.25 + this.skill * 0.4;
       this.fireHold -= dt;
       c.fire = this.fireHold > 0 && !v.primary.overheated && v.primary.heat < 0.85;
-      if (ang < 0.5 && dist > 12 && dist < 42 && Math.random() < dt * (0.6 + this.skill)) c.special = true;
+      if (v.ultimate.ready && dist < 45 && Math.random() < dt * (0.5 + this.skill)) c.ultimate = true;
       // Pickup weapons: seekers lock widely, straight shots need a tighter angle
-      const wpn = v.arsenal.selected, armed = v.arsenal.ammo[wpn] > 0;
+      const ammo = v.arsenal.ammo;
+      const wpn = ammo.seekers ? 'seekers' : ammo.power ? 'power' : ammo.ricochet ? 'ricochet' : null;
       const need = wpn === 'seekers' ? 0.8 : 0.2;
-      if (armed && los && ang < need && dist < 55 && Math.random() < dt * 1.2) c.weapon = true;
+      if (wpn && los && ang < need && dist < 55 && Math.random() < dt * 1.2) useItem(wpn);
       // Energy moves
       const en = v.energy;
-      if (los && ang < 0.25 && dist < 35 && en.can('freeze') && Math.random() < dt * 1.5 * this.skill) c.freeze = true;
-      if (ang > 2.4 && dist < 14 && en.can('mine') && Math.random() < dt * 1.5) c.mine = true;
+      if (los && ang < 0.25 && dist < 35 && en.can('freeze') && Math.random() < dt * 1.5 * this.skill) useItem('freeze');
+      if (ang > 2.4 && dist < 14 && en.can('mine') && Math.random() < dt * 1.5) useItem('mine');
       if (ang < 0.25 && dist > 30 && b.boostMeter > 0.5 && this.skill > 0.4) c.boost = true;
     }
   }

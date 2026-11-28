@@ -33,7 +33,7 @@ export class Menu {
     this.screen = 'title';
     const v = VEHICLES[this.vehicleId];
     const a = this.game.arena.def;
-    const special = WEAPONS[v.weapons.special].def;
+    const ult = WEAPONS[v.weapons.ultimate].def;
     this.el.className = 'menu show title';
     this.el.innerHTML = `
       <div class="title-wrap">
@@ -47,7 +47,7 @@ export class Menu {
             <h2>${v.name}</h2>
             <div class="driver">${v.driver.name} <em>"${v.driver.alias}"</em></div>
             <div class="stats">${statBar('SPEED', v.stats.speed)}${statBar('ARMOR', v.stats.armor)}${statBar('HANDLING', v.stats.handling)}${statBar('FIREPOWER', v.stats.firepower)}</div>
-            <div class="sig"><small>SIGNATURE</small><b>${special.name}</b></div>
+            <div class="sig"><small>ULTIMATE</small><b>${ult.name}</b></div>
           </section>
           <section class="card arena">
             <div class="card-k">ARENA</div>
@@ -142,18 +142,17 @@ export class Menu {
       <div class="panel wide">
         <h2 class="ptitle">CONTROLS</h2>
         <table class="ctl">
-          <tr><th></th><th>Keyboard</th><th>Gamepad</th><th>Touch</th></tr>
-          <tr><td>Drive</td><td>W A S D / Arrows</td><td>RT / LT, Left stick</td><td>Left stick: point where to go</td></tr>
-          <tr><td>Drift</td><td>Space</td><td>A</td><td>DRIFT</td></tr>
+          <tr><th></th><th>Keyboard / mouse</th><th>Gamepad</th><th>Touch</th></tr>
+          <tr><td>Drive</td><td>W A S D</td><td>RT / LT · stick</td><td>Stick: point where to go</td></tr>
+          <tr><td>Drift</td><td>Space</td><td>A</td><td>DRIFT (auto on sharp turns)</td></tr>
           <tr><td>Boost</td><td>Shift</td><td>X</td><td>BOOST</td></tr>
-          <tr><td>Autocannon</td><td>J / Left click</td><td>RB / B</td><td>FIRE (hold)</td></tr>
-          <tr><td>Ember Mortar</td><td>K / Right click</td><td>LB</td><td>MORTAR</td></tr>
-          <tr><td>Pickup weapon</td><td>L / Q</td><td>Y</td><td>WEAPON</td></tr>
-          <tr><td>Cycle weapon</td><td>E</td><td>R3 / Select</td><td>⟳</td></tr>
-          <tr><td>Freeze · Shield · Jump · Mine</td><td>1 · 2 · 3 · 4</td><td>D-pad ↑ → ← ↓</td><td>ENERGY</td></tr>
-          <tr><td>Pause</td><td>Esc / P</td><td>Start</td><td>II</td></tr>
+          <tr><td>Guns</td><td>J · left click</td><td>RB</td><td>FIRE</td></tr>
+          <tr><td>Use item</td><td>K · right click</td><td>LB</td><td>USE</td></tr>
+          <tr><td>Switch item</td><td>Q / E · wheel</td><td>D-pad ◀ ▶</td><td>◀ ▶</td></tr>
+          <tr><td>Ultimate</td><td>F</td><td>Y</td><td>ULT</td></tr>
+          <tr><td>Pause</td><td>Esc</td><td>Start</td><td>II</td></tr>
         </table>
-        <p class="tip">Drifting refills boost. Energy refills over time.</p>
+        <p class="tip">Items = pickup weapons + Freeze, Shield, Jump, Mine (cost energy). The HUD always shows the key.</p>
         <button class="btn" data-a="back">BACK</button>
       </div>`;
     this.wire({ back: () => (back === 'title' ? this.showTitle() : this.showPause()) });

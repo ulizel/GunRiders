@@ -5,24 +5,19 @@ export class TouchControls {
   constructor(root, onUse) {
     this.onUse = onUse;
     this.onPause = null;
-    this.state = { stickActive: false, stickX: 0, stickY: 0, stickMag: 0, fire: false, special: false, weapon: false, cycle: false, boost: false, drift: false,
-      freeze: false, shield: false, jump: false, mine: false };
+    this.state = { stickActive: false, stickX: 0, stickY: 0, stickMag: 0,
+      fire: false, use: false, prev: false, next: false, ultimate: false, boost: false, drift: false };
     const el = document.createElement('div');
     el.className = 'touch';
+    // Seven controls total: FIRE, USE (+ ◀ ▶ to switch item), ULT, BOOST, DRIFT
     el.innerHTML = `
       <div class="stick-zone"><div class="stick-base"><div class="stick-knob"></div></div></div>
       <div class="tbtns">
         <button class="tbtn fire" data-b="fire"><span>FIRE</span></button>
-        <button class="tbtn special" data-b="special"><i class="cd"></i><span>MORTAR</span></button>
-        <button class="tbtn rocket" data-b="weapon"><span class="wname">—</span><b class="ammo">0</b></button>
-        <button class="tbtn cycle" data-b="cycle"><span>⟳</span></button>
-        <button class="tbtn energy" data-e="toggle"><i class="meter"></i><span>ENERGY</span></button>
-        <div class="epick">
-          <button class="ebtn" data-e="freeze">FREEZE</button>
-          <button class="ebtn" data-e="shield">SHIELD</button>
-          <button class="ebtn" data-e="jump">JUMP</button>
-          <button class="ebtn" data-e="mine">MINE</button>
-        </div>
+        <button class="tbtn use" data-b="use"><b class="iname">—</b><span class="icount"></span></button>
+        <button class="tbtn prev" data-b="prev"><span>◀</span></button>
+        <button class="tbtn next" data-b="next"><span>▶</span></button>
+        <button class="tbtn ult" data-b="ultimate"><i class="cd"></i><span>ULT</span></button>
         <button class="tbtn boost" data-b="boost"><i class="meter"></i><span>BOOST</span></button>
         <button class="tbtn drift" data-b="drift"><span>DRIFT</span></button>
       </div>
@@ -33,15 +28,12 @@ export class TouchControls {
     this.knob = el.querySelector('.stick-knob');
     this.buttons = {};
     el.querySelectorAll('.tbtn[data-b]').forEach((b) => (this.buttons[b.dataset.b] = b));
-    this.specialCd = el.querySelector('.special .cd');
+    this.ultCd = el.querySelector('.ult .cd');
     this.boostMeter = el.querySelector('.boost .meter');
-    this.ammo = el.querySelector('.rocket .ammo');
-    this.wname = el.querySelector('.rocket .wname');
-    this.energyMeter = el.querySelector('.energy .meter');
-    this.picker = el.querySelector('.epick');
-    this.ebtns = {};
-    el.querySelectorAll('.ebtn').forEach((b) => (this.ebtns[b.dataset.e] = b));
+    this.iname = el.querySelector('.use .iname');
+    this.icount = el.querySelector('.use .icount');
     this.stickId = null;
+    this.taps = new Set();
 
     const zone = el.querySelector('.stick-zone');
     zone.addEventListener('pointerdown', (e) => {
@@ -73,6 +65,7 @@ export class TouchControls {
         e.preventDefault();
         this.onUse();
         this.state[name] = v;
+        if (v) this.taps.add(name); // latched so a very quick tap is never lost
         b.classList.toggle('on', v);
         if (v) b.setPointerCapture?.(e.pointerId);
       };
@@ -80,19 +73,6 @@ export class TouchControls {
       b.addEventListener('pointerup', set(false));
       b.addEventListener('pointercancel', set(false));
       b.addEventListener('contextmenu', (e) => e.preventDefault());
-    }
-    // ENERGY opens a 4-way picker; tapping a move fires it as a short press and closes the picker
-    el.querySelector('.energy').addEventListener('pointerdown', (e) => {
-      e.preventDefault(); this.onUse();
-      this.picker.classList.toggle('open');
-    });
-    for (const [id, b] of Object.entries(this.ebtns)) {
-      b.addEventListener('pointerdown', (e) => {
-        e.preventDefault(); this.onUse();
-        this.state[id] = true;
-        setTimeout(() => { this.state[id] = false; }, 120);
-        this.picker.classList.remove('open');
-      });
     }
     el.querySelector('.tpause').addEventListener('pointerdown', (e) => { e.preventDefault(); this.onPause?.(); });
     // Any touch on the page also flips the UI into touch mode.
@@ -119,22 +99,22 @@ export class TouchControls {
     this.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
 
-  /** Reflect weapon/energy state on buttons (called by HUD). */
-  sync(specialReady, boost, ammo, weaponName, energy, affordable) {
-    this.specialCd.style.transform = `scaleY(${1 - specialReady})`;
-    this.buttons.special.classList.toggle('ready', specialReady >= 1);
-    this.boostMeter.style.transform = `scaleY(${boost})`;
-    this.energyMeter.style.transform = `scaleY(${energy})`;
-    if (this.ammoVal !== ammo) { this.ammo.textContent = ammo; this.ammoVal = ammo; }
-    if (this.wnameVal !== weaponName) { this.wname.textContent = weaponName; this.wnameVal = weaponName; }
-    this.buttons.weapon.classList.toggle('empty', ammo === 0);
-    for (const id in this.ebtns) this.ebtns[id].classList.toggle('off', !affordable[id]);
+  /** Reflect the selected item, ultimate charge and boost on the buttons (called by HUD). */
+  sync(st) {
+    this.ultCd.style.transform = `scaleY(${1 - st.ult})`;
+    this.buttons.ultimate.classList.toggle('ready', st.ult >= 1);
+    this.boostMeter.style.transform = `scaleY(${st.boost})`;
+    if (this.inameVal !== st.name) { this.iname.textContent = st.name; this.iname.style.color = st.color; this.inameVal = st.name; }
+    if (this.icountVal !== st.count) { this.icount.textContent = st.count; this.icountVal = st.count; }
+    this.buttons.use.classList.toggle('empty', !st.ready);
   }
+
+  /** Was this button tapped since the last read? (consumes the tap) */
+  take(name) { return this.taps.delete(name); }
 
   setVisible(v) { this.el.classList.toggle('show', v); }
 
   reset() {
     for (const [name, b] of Object.entries(this.buttons)) { this.state[name] = false; b.classList.remove('on'); }
-    this.picker.classList.remove('open');
   }
 }

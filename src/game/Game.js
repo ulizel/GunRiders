@@ -200,6 +200,7 @@ export class Game {
     if (source && source !== v && source.team === v.team) return; // no friendly fire
     const r = v.applyDamage(amount, source);
     if (r === 0) return;
+    if (source && source !== v && source.ultimate) source.ultimate.addCharge(amount * source.ultimate.d.perDamage); // aggression charges the ultimate
     this.events.emit('damage', { vehicle: v, amount, source, kind });
     if (r === -1) {
       const recent = this.time - v.lastAttackTime < 5 ? v.lastAttacker : null;
@@ -213,6 +214,7 @@ export class Game {
     this.effects.explosion(b.x, b.y + 0.5, b.z, 1.7, { debrisColors: [0x1b1715, 0x2a2522, v.model.bodyMaterials[0].color.getHex()] });
     this.explode(b.x, b.y, b.z, { radius: 6, damage: 18, force: 12, lift: 6, owner: killer, scale: 0, quiet: true });
     if (v.isLocal || killer?.isLocal) this.hitstop = 0.14;
+    if (killer && killer !== v && killer.ultimate) killer.ultimate.addCharge(killer.ultimate.d.perWreck);
     this.match.onWreck(v, killer);
   }
 

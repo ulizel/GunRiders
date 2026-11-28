@@ -6,6 +6,7 @@ import { VehicleBody } from '../physics/VehicleBody.js';
 import { WEAPONS } from '../weapons/index.js';
 import { Arsenal } from '../weapons/Arsenal.js';
 import { EnergyMoves } from '../weapons/EnergyMoves.js';
+import { Loadout } from '../weapons/Loadout.js';
 import { makeHeadlightCone } from '../fx/Lightmaps.js';
 import { applyRim } from './rimLight.js';
 import { clamp, damp, wrapAngle } from '../util/math.js';
@@ -14,9 +15,11 @@ const CHARRED = new THREE.MeshStandardMaterial({ color: 0x1b1715, roughness: 0.9
 const _v = { x: 0, y: 0, z: 0 };
 
 // Control intent shared by every controller (local input, AI, future remote peers).
+// fire = guns, use = selected item, prev/next = switch item, ultimate = vehicle ultimate.
+// `select` lets AI (or a future remote peer) pick an item by id directly.
 export const emptyControls = () => ({
-  throttle: 0, steer: 0, handbrake: false, boost: false, fire: false, special: false,
-  weapon: false, cycle: false, freeze: false, shield: false, jump: false, mine: false,
+  throttle: 0, steer: 0, handbrake: false, boost: false,
+  fire: false, use: false, prev: false, next: false, ultimate: false, select: null,
 });
 
 let nextId = 1;
@@ -49,9 +52,10 @@ export class Vehicle {
     this.root.traverse((o) => { if (o.isMesh) { applyRim(o.material); this.meshes.push({ mesh: o, material: o.material }); } });
 
     this.primary = new WEAPONS[def.weapons.primary](this);
-    this.special = new WEAPONS[def.weapons.special](this);
+    this.ultimate = new WEAPONS[def.weapons.ultimate](this);
     this.arsenal = new Arsenal(this);
     this.energy = new EnergyMoves(this);
+    this.loadout = new Loadout(this);
     this.frozen = 0;   // seconds left frozen (no control)
     this.shield = 0;   // seconds left shielded (no damage)
     this.buildShieldBubble();
@@ -110,7 +114,6 @@ export class Vehicle {
     for (const k in this.arsenal.ammo) this.arsenal.ammo[k] = 0;
     this.wreckTimer = 0;
     this.primary.heat = 0; this.primary.overheated = false;
-    this.special.charge = 1;
     this.root.visible = true;
     this.root.position.y = 0;
     for (const m of this.meshes) m.mesh.material = m.material;
@@ -163,12 +166,12 @@ export class Vehicle {
     this.frozen = Math.max(0, this.frozen - dt);
     this.shield = Math.max(0, this.shield - dt);
     if (this.alive) {
-      const c = this.controls;
-      this.primary.update(dt, c.fire, game);
-      this.special.update(dt, c.special, game);
-      const live = this.frozen > 0 ? emptyControls() : c;
-      this.arsenal.update(dt, live.weapon, live.cycle, game);
-      this.energy.update(dt, live, game);
+      const live = this.frozen > 0 ? emptyControls() : this.controls; // frozen: nothing works
+      this.primary.update(dt, live.fire, game);
+      this.ultimate.update(dt, live.ultimate, game);
+      this.arsenal.update(dt);
+      this.energy.update(dt);
+      this.loadout.update(dt, live, game);
       if (b.boosting && !this.wasBoosting) game.audio.play('boost', b, this.isLocal ? 1 : 0.4);
       this.wasBoosting = b.boosting;
     } else {
@@ -271,7 +274,7 @@ export class Vehicle {
     // Lights and hit flash
     const braking = this.controls.throttle < 0 && b.vF > 1;
     m.tailMaterial.emissiveIntensity = braking ? 4 : 1.2;
-    m.glowMaterial.emissiveIntensity = 2.2 + (b.boosting ? 2.5 : 0) + (this.special.charge >= 1 ? Math.sin(this.game.time * 6) * 0.8 + 0.8 : 0);
+    m.glowMaterial.emissiveIntensity = 2.2 + (b.boosting ? 2.5 : 0) + (this.ultimate.ready ? Math.sin(this.game.time * 6) * 0.8 + 0.8 : 0);
     for (const mat of m.bodyMaterials) {
       // hit flash (warm white) + frozen tint (icy blue)
       const ice = this.frozen > 0 ? 0.35 + Math.sin(this.game.time * 20) * 0.05 : 0;
@@ -296,7 +299,7 @@ export class Vehicle {
     return {
       id: this.id, x: b.x, y: b.y, z: b.z, h: b.h, vx: b.vx, vy: b.vy, vz: b.vz, w: b.w,
       hp: this.health, alive: this.alive, boost: b.boostMeter, drift: b.drifting, boosting: b.boosting,
-      heat: this.primary.heat, charge: this.special.charge, ammo: { ...this.arsenal.ammo }, weapon: this.arsenal.selected,
+      heat: this.primary.heat, ultimate: this.ultimate.charge, ammo: { ...this.arsenal.ammo }, item: this.loadout.selected,
       energy: this.energy.energy, frozen: this.frozen, shield: this.shield,
     };
   }

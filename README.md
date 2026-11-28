@@ -23,17 +23,20 @@ no runtime CDN dependencies.
 
 ### Controls
 
-| Action               | Keyboard          | Gamepad          | Touch                         |
-|----------------------|-------------------|------------------|-------------------------------|
-| Drive                | WASD / arrows     | RT / LT, L-stick | Left stick: point where to go |
-| Drift / pivot        | Space             | A                | DRIFT (auto on sharp turns)   |
-| Boost                | Shift             | X                | BOOST                         |
-| Autocannon           | J / left click    | RB / B           | FIRE (hold)                   |
-| Ember Mortar         | K / right click   | LB               | MORTAR                        |
-| Pickup weapon        | L / Q             | Y                | WEAPON                        |
-| Cycle weapon         | E                 | R3 / Select      | ⟳                             |
-| Freeze/Shield/Jump/Mine | 1 / 2 / 3 / 4  | D-pad ↑ → ← ↓    | ENERGY → pick                 |
-| Pause                | Esc / P           | Start            | II                            |
+| Action        | Keyboard / mouse    | Gamepad          | Touch                         |
+|---------------|---------------------|------------------|-------------------------------|
+| Drive         | WASD                | RT / LT, L-stick | Stick: point where to go      |
+| Drift / pivot | Space               | A                | DRIFT (auto on sharp turns)   |
+| Boost         | Shift               | X                | BOOST                         |
+| Guns          | J / left click      | RB               | FIRE                          |
+| Use item      | K / right click     | LB               | USE                           |
+| Switch item   | Q / E / mouse wheel | D-pad ◀ ▶        | ◀ ▶                           |
+| Ultimate      | F                   | Y                | ULT                           |
+| Pause         | Esc                 | Start            | II                            |
+
+**Items** are one list: the pickup weapons you carry plus the four energy moves (Freeze, Shield, Jump,
+Mine). Switch with Q/E, use with K. A weapon you pick up is selected automatically. The HUD always shows
+the key for every action in the notation of the input you're using.
 
 Handbrake + steer at speed is the fastest way to turn (a 180° in about a second); at low speed it pivots on the spot.
 Drifting refills boost and a committed drift gives a speed kick on exit. Energy refills over time.
@@ -41,7 +44,7 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
 ## Current content
 
 - **EMBERJACK** (Rook Calloway, "The Stoker", from Cinderhalt) — heavy, torquey, loves a long slide.
-  Twin autocannons with a heat gauge; signature **Ember Mortar** lobs a slag shell that bursts into a pool of fire.
+  Twin autocannons with a heat gauge; ultimate **Ember Barrage** lobs a volley of slag shells that burst into fire.
 - **The Proving Pit** (Cinderhalt Foundry, 120 m) — compact arena with a central crucible, cycling floor
   fire-vents, launch ramps, explosive drums, smashable crates and concrete barriers, ringed by the city.
 - **Cinderhalt Downtown** (236 m) — big street grid: alleys through every block, parking lots full of
@@ -53,6 +56,8 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
 - **Pickup weapons** (inventory, cycle, lock-on reticle): Seeker (homing), Power Missile (heavy, unguided),
   Ricochet (bounces off walls, harder with each bounce).
 - **Energy moves** (one regenerating bar, every rider): Freeze bolt, Shield, Jump, rear Mine.
+- **Ultimate (F):** Emberjack's Ember Barrage, a five-shell mortar volley onto the nearest rivals. Charges from
+  damage dealt, wrecks, drifting and slowly over time.
 - Pickups (labelled in the world): Repair, Volt Cell (boost + energy refill), the three weapons.
 
 ## Architecture
@@ -82,12 +87,12 @@ src/
   entities/             Vehicle (body + procedural model + weapons + health), rimLight (fresnel rim shader)
   controllers/          LocalController (this device's input), BotController (AI)
   vehicles/             vehicle definitions (stats, handling, model builder) + registry
-  weapons/              Autocannon, EmberMortar, Arsenal (pickup weapons), EnergyMoves, Projectiles, targeting
+  weapons/              Autocannon, EmberBarrage (ultimate), Arsenal, EnergyMoves, Loadout (item list), Projectiles
   arenas/               arena definitions (layout, floor painter, landmarks), shared moods + registry
   world/                Arena builder, Buildings (merged city blocks), Props, Hazards, Pickups
   fx/                   VFX (three.quarks presets), Effects facade (recipes: explosion, sparks, ...),
                         Debris, SkidMarks, Decals, Lightmaps (fake headlights / lamp pools), Weather (haze)
-  ui/                   HUD, Minimap, Menu, TouchControls
+  ui/                   HUD, Minimap, Menu, TouchControls, keyHints
   story/lore.js         shared world text
 ```
 
@@ -108,7 +113,10 @@ src/
   and reference it from an arena's `moods`.
 - **Pickup weapon:** add an entry to `ARSENAL` in `src/weapons/Arsenal.js` (+ a projectile kind in
   `Projectiles.js` if it flies differently); its pickup is generated automatically.
-- **Energy move:** add to `MOVES` in `src/weapons/EnergyMoves.js` and bind an input.
+- **Energy move:** add to `MOVES` in `src/weapons/EnergyMoves.js`; it joins the item list automatically.
+- **Ultimate:** a class with `update(dt, pressed, game)`, `charge`, `ready`, `addCharge()` (see
+  `EmberBarrage.js`), referenced by a vehicle definition's `weapons.ultimate`.
+- **Key prompts:** `src/ui/keyHints.js` is the single source of what each action is bound to.
 - **Pickup:** add an entry to `PICKUP_TYPES` in `src/world/Pickups.js`.
 - **Particle effect:** add a preset with `define()` in `src/fx/VFX.js` (texture, render mode, behaviors), then
   a recipe method in `src/fx/Effects.js`. Gameplay code only ever calls Effects recipes.

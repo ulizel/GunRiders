@@ -26,73 +26,48 @@ export const ARSENAL = {
 };
 export const ARSENAL_ORDER = ['seekers', 'power', 'ricochet'];
 
+/** Ammo for pickup weapons. Selection and input live in Loadout. */
 export class Arsenal {
   constructor(vehicle) {
     this.v = vehicle;
     this.ammo = Object.fromEntries(ARSENAL_ORDER.map((k) => [k, 0]));
-    this.selected = 'seekers';
     this.cd = 0;
-    this.wasFire = false;
-    this.wasCycle = false;
   }
 
-  get current() { return ARSENAL[this.selected]; }
   get total() { return ARSENAL_ORDER.reduce((n, k) => n + this.ammo[k], 0); }
 
-  give(id) {
-    const d = ARSENAL[id];
-    const had = this.ammo[this.selected] > 0;
-    this.ammo[id] = Math.min(d.max, this.ammo[id] + d.perPickup);
-    if (!had) this.selected = id; // auto-select when nothing else is armed
-  }
+  give(id) { this.ammo[id] = Math.min(ARSENAL[id].max, this.ammo[id] + ARSENAL[id].perPickup); }
 
   canTake(id) { return this.ammo[id] < ARSENAL[id].max; }
 
-  /** Next weapon type that has ammo (wraps around). */
-  cycle() {
-    const i = ARSENAL_ORDER.indexOf(this.selected);
-    for (let k = 1; k <= ARSENAL_ORDER.length; k++) {
-      const id = ARSENAL_ORDER[(i + k) % ARSENAL_ORDER.length];
-      if (this.ammo[id] > 0) { this.selected = id; return; }
-    }
-  }
-
-  /** The target the selected weapon would lock onto (used by the HUD reticle and seekers). */
-  lockTarget(game) {
-    const d = this.current;
-    if (this.ammo[this.selected] <= 0) return null;
-    const l = d.lock || d.aim;
+  /** The target weapon `id` would lock onto (HUD reticle, seekers, aim assist). */
+  lockTarget(game, id) {
+    if (!this.ammo[id]) return null;
+    const d = ARSENAL[id], l = d.lock || d.aim;
     return findTarget(this.v, game, l.cone, l.range);
   }
 
-  update(dt, fire, cycle, game) {
-    this.cd -= dt;
-    if (cycle && !this.wasCycle) { this.cycle(); game.audio.play('ui', this.v.body, this.v.isLocal ? 1 : 0); }
-    this.wasCycle = cycle;
-    if (this.ammo[this.selected] <= 0) this.cycle();
-    if (fire && !this.wasFire && this.cd <= 0 && this.ammo[this.selected] > 0) this.fire(game);
-    this.wasFire = fire;
-  }
+  update(dt) { this.cd -= dt; }
 
-  fire(game) {
-    const v = this.v, d = this.current, id = this.selected;
+  fire(game, id) {
+    const v = this.v, d = ARSENAL[id];
+    if (this.cd > 0 || !this.ammo[id]) return false;
     this.ammo[id]--;
     this.cd = d.cooldown;
     const side = this.ammo[id] % 2 ? -0.9 : 0.9;
     const p = v.localToWorld(id === 'seekers' ? side : 0, 1.5, id === 'seekers' ? 0.4 : 2.2);
-    const target = this.lockTarget(game);
+    const target = findTarget(v, game, (d.lock || d.aim).cone, (d.lock || d.aim).range);
     if (id === 'seekers') {
       game.projectiles.rocket(v, p.x, p.y, p.z, v.body.h, target, d);
       game.audio.play('rocket', p, 0.9);
     } else {
       // Aim assist: start the shot pointed at a target inside the narrow cone
-      let h = v.body.h;
-      if (target) h = Math.atan2(target.body.x - p.x, target.body.z - p.z);
+      const h = target ? Math.atan2(target.body.x - p.x, target.body.z - p.z) : v.body.h;
       game.projectiles.launch(id, v, p.x, id === 'ricochet' ? 1.0 : p.y, p.z, h, d);
       game.audio.play(id === 'power' ? 'mortar' : 'rocket', p, 1);
       if (id === 'power') v.body.applyImpulse(-v.body.fx * 2600, -v.body.fz * 2600);
     }
     game.effects.smokePuff(p.x, p.y, p.z, false, 1);
-    if (!this.ammo[id]) this.cycle();
+    return true;
   }
 }

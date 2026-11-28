@@ -2,8 +2,7 @@
 
 import * as THREE from 'three';
 import { Minimap } from './Minimap.js';
-import { ARSENAL, ARSENAL_ORDER } from '../weapons/Arsenal.js';
-import { MOVES, MOVE_ORDER } from '../weapons/EnergyMoves.js';
+import { KEY_HINTS, hintLine, pressFor } from './keyHints.js';
 
 const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -32,24 +31,27 @@ export class HUD {
       <div class="reticle"></div>
       <div class="feed"></div>
       <div class="weapons">
-        <div class="wpn guns"><small>AUTOCANNON</small><div class="bar heat"><i></i></div></div>
-        <div class="wpn mortar"><small>EMBER MORTAR</small><div class="bar charge"><i></i></div></div>
-        <div class="wpn seek"><small class="wname">WEAPON</small><b class="ammo">0</b>
-          <div class="inv">${ARSENAL_ORDER.map((id) => `<i data-w="${id}" style="--c:${hex(ARSENAL[id].color)}"></i>`).join('')}</div></div>
-        <div class="wpn energy"><small>ENERGY</small><div class="bar en"><i></i></div>
-          <div class="moves">${MOVE_ORDER.map((id) => `<span data-m="${id}"><b>${MOVES[id].key}</b>${MOVES[id].name}</span>`).join('')}</div></div>
+        <div class="wpn guns"><small><kbd data-k="fire"></kbd> GUNS</small><div class="bar heat"><i></i></div></div>
+        <div class="wpn item">
+          <div class="itemrow"><kbd data-k="prev"></kbd><div class="iname"><b></b><span></span></div><kbd data-k="next"></kbd></div>
+          <div class="slots"></div>
+          <small class="iuse"><kbd data-k="use"></kbd> USE</small>
+        </div>
+        <div class="wpn energy"><small>ENERGY</small><div class="bar en"><i></i></div></div>
+        <div class="wpn ult"><small><kbd data-k="ultimate"></kbd> <span class="ultname"></span></small><div class="bar ultbar"><i></i></div><b class="ready">READY</b></div>
       </div>
       <div class="center"><div class="big"></div><div class="sub"></div></div>
       <div class="toast"></div>
-      <div class="hint">WASD drive · SPACE drift · SHIFT boost · J fire · K mortar · L weapon · E cycle · 1–4 energy</div>`;
+      <div class="hint"></div>`;
     root.appendChild(el);
     this.el = el;
     const q = (s) => el.querySelector(s);
     this.$ = {
       rider: q('.rider'), car: q('.car'), hp: q('.hp i'), hpTrail: q('.hp em'), boost: q('.boost i'),
       lives: q('.lives'), rivals: q('.rivals'), clock: q('.clock'), feed: q('.feed'),
-      wname: q('.seek .wname'), labels: q('.labels'), reticle: q('.reticle'), en: q('.en i'),
-      heat: q('.heat i'), heatBox: q('.guns'), charge: q('.charge i'), mortarBox: q('.mortar'), ammo: q('.seek .ammo'), seekBox: q('.seek'),
+      labels: q('.labels'), reticle: q('.reticle'), en: q('.en i'),
+      heat: q('.heat i'), heatBox: q('.guns'), item: q('.wpn.item'), iname: q('.iname b'), icount: q('.iname span'), slots: q('.slots'),
+      ult: q('.wpn.ult'), ultBar: q('.ultbar i'), ultName: q('.ultname'),
       big: q('.center .big'), sub: q('.center .sub'), toast: q('.toast'), vignette: q('.vignette'), markers: q('.markers'), hint: q('.hint'),
     };
     this.minimap = new Minimap(el);
@@ -81,7 +83,16 @@ export class HUD {
       if (player.vehicle.isLocal) this.message('ELIMINATED', '', 2.2, 'bad');
       else this.message(`${player.name} OUT`, `${this.game.match.rivalsLeft} left`, 1.4, 'small');
     });
-    ev.on('pickup', ({ vehicle, label }) => { if (vehicle.isLocal) this.toast(label); });
+    ev.on('pickup', ({ vehicle, label, type }) => {
+      if (!vehicle.isLocal) return;
+      const mode = this.game.input.mode;
+      // Tell the player exactly what to do with what they just grabbed
+      const weapon = ['seekers', 'power', 'ricochet'].includes(type);
+      this.toast(weapon ? `${label} · ${pressFor(mode, 'use')} to fire` : label);
+    });
+    ev.on('ultimate:ready', ({ vehicle }) => {
+      if (vehicle.isLocal) this.message('ULTIMATE READY', pressFor(this.game.input.mode, 'ultimate'), 1.6, 'small');
+    });
     ev.on('spawn', ({ player }) => { if (player.vehicle.isLocal && player.deaths > 0) this.message('BACK IN', '', 0.8); });
   }
 
@@ -94,6 +105,7 @@ export class HUD {
     const v = this.game.local;
     this.$.rider.textContent = v.def.driver.name.toUpperCase();
     this.$.car.textContent = v.def.name;
+    this.$.ultName.textContent = v.ultimate.d.name;
     this.$.hint.classList.remove('gone');
     clearTimeout(this.hintTimer);
     this.hintTimer = setTimeout(() => this.$.hint.classList.add('gone'), 12000);
@@ -105,6 +117,9 @@ export class HUD {
   setInputMode(m) {
     this.game.input.touch.setVisible(m === 'touch' && this.game.state !== 'menu');
     this.el.classList.toggle('is-touch', m === 'touch');
+    const keys = KEY_HINTS[m] || KEY_HINTS.keyboard;
+    for (const k of this.el.querySelectorAll('kbd[data-k]')) k.textContent = keys[k.dataset.k];
+    this.$.hint.textContent = hintLine(m);
   }
 
   set(key, el, value, fn) {
@@ -152,31 +167,24 @@ export class HUD {
     const heat = v.primary.heat;
     this.set('heat', $.heat, Math.round(heat * 100), (x) => ($.heat.style.transform = `scaleX(${x / 100})`));
     this.set('oh', $.heatBox, v.primary.overheated, (x) => $.heatBox.classList.toggle('over', x));
-    const ch = v.special.charge;
-    this.set('ch', $.charge, Math.round(ch * 100), (x) => { $.charge.style.transform = `scaleX(${x / 100})`; $.mortarBox.classList.toggle('ready', x >= 100); });
-    // Pickup weapon: selected name + ammo, inventory pips per weapon type
-    const ars = v.arsenal, sel = ars.selected, ammo = ars.ammo[sel];
-    this.set('wname', $.wname, ammo > 0 ? ARSENAL[sel].name : 'NO WEAPON', (x) => { $.wname.textContent = x; $.wname.style.color = ammo > 0 ? hex(ARSENAL[sel].color) : ''; });
-    this.set('ammo', $.ammo, ammo, (x) => { $.ammo.textContent = x; $.seekBox.classList.toggle('empty', x === 0); });
-    this.set('inv', null, ARSENAL_ORDER.map((id) => ars.ammo[id] + (id === sel ? '*' : '')).join(), () => {
-      for (const i of $.seekBox.querySelectorAll('.inv i')) {
-        const id = i.dataset.w; i.textContent = ars.ammo[id] || '';
-        i.className = `${ars.ammo[id] ? 'has' : ''} ${id === sel ? 'sel' : ''}`;
-      }
+    // Selected item: name, ammo or energy cost, the strip of everything you can switch to
+    const lo = v.loadout, slots = lo.slots(), cur = lo.current;
+    this.set('iname', $.iname, cur.id, () => { $.iname.textContent = cur.name; $.iname.style.color = hex(cur.color); });
+    this.set('icount', $.icount, cur.kind === 'weapon' ? `×${cur.count}` : `${cur.cost} EN`);
+    this.set('iready', $.item, `${cur.ready}${lo.denied > 0}`, () => { $.item.classList.toggle('notready', !cur.ready); $.item.classList.toggle('denied', lo.denied > 0); });
+    this.set('slots', $.slots, slots.map((x) => x.id + (x.ready ? 1 : 0) + (x.id === cur.id ? '*' : '')).join(), () => {
+      $.slots.innerHTML = slots.map((x) => `<i class="${x.id === cur.id ? 'sel' : ''} ${x.ready ? '' : 'off'}" style="--c:${hex(x.color)}">${x.kind === 'weapon' ? x.count : ''}</i>`).join('');
     });
-    // Energy bar and which moves are affordable
     const en = v.energy, enK = en.energy / en.max;
     this.set('en', $.en, Math.round(enK * 100), (x) => ($.en.style.transform = `scaleX(${x / 100})`));
-    const afford = Object.fromEntries(MOVE_ORDER.map((id) => [id, en.can(id)]));
-    this.set('moves', null, MOVE_ORDER.map((id) => +afford[id]).join(), () => {
-      for (const sp of this.el.querySelectorAll('.moves span')) sp.classList.toggle('ok', afford[sp.dataset.m]);
-    });
+    const ult = v.ultimate.charge;
+    this.set('ult', $.ultBar, Math.round(ult * 100), (x) => { $.ultBar.style.transform = `scaleX(${x / 100})`; $.ult.classList.toggle('ready', x >= 100); });
     const me = g.match.local;
     this.set('lives', $.lives, me ? me.lives : 0, (x) => ($.lives.textContent = '●'.repeat(Math.max(0, x)) || '—'));
     this.set('rivals', $.rivals, `${g.match.rivalsLeft}/${g.match.rivalsTotal}`);
     const t = Math.floor(g.match.time);
     this.set('clock', $.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-    if (g.input.mode === 'touch') g.input.touch.sync(ch, boost, ammo, ammo > 0 ? ARSENAL[sel].name : '—', enK, afford);
+    if (g.input.mode === 'touch') g.input.touch.sync({ name: cur.name, color: hex(cur.color), count: cur.kind === 'weapon' ? cur.count : `${cur.cost}`, ready: cur.ready, ult, boost, energy: enK });
 
     this.damageFlash = Math.max(0, this.damageFlash - dt * 2);
     const vig = Math.max(this.damageFlash, hp < 0.3 && v.alive ? 0.35 + Math.sin(g.time * 6) * 0.15 : 0);
@@ -236,13 +244,13 @@ export class HUD {
   /** Lock-on reticle on whoever the selected pickup weapon would hit. */
   updateReticle() {
     const g = this.game, v = g.local, r = this.$.reticle;
-    const t = v.alive ? v.arsenal.lockTarget(g) : null;
+    const t = v.alive ? v.loadout.lockTarget(g) : null;
     if (!t) { if (this.reticleOn) { r.classList.remove('on'); this.reticleOn = false; } return; }
     const p = this.toScreen(t.root.position, 1, _s);
     if (!p) return;
-    const homing = !!v.arsenal.current.lock;
-    r.className = `reticle on ${homing ? 'lock' : 'aim'}`;
-    r.style.setProperty('--c', hex(v.arsenal.current.color));
+    const cur = v.loadout.current;
+    r.className = `reticle on ${cur.id === 'seekers' ? 'lock' : 'aim'}`;
+    r.style.setProperty('--c', hex(cur.color));
     r.style.transform = `translate(${_s.x.toFixed(1)}px, ${_s.y.toFixed(1)}px)`;
     this.reticleOn = true;
   }

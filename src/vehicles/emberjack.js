@@ -53,7 +53,7 @@ export default {
   },
   weapons: {
     primary: 'autocannon',
-    special: 'emberMortar',
+    ultimate: 'emberBarrage',
   },
   // Local mount points (x, y, z), +Z forward
   mounts: {
