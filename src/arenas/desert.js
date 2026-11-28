@@ -8,6 +8,7 @@ import { mat, glow } from '../vehicles/parts.js';
 import { makeCircle } from '../physics/collision.js';
 import { fbm, smoothstep } from '../world/Terrain.js';
 import { DAY, NIGHT } from './moods.js';
+import { decorateDesertGround, bakeDesertSun } from './desertGround.js';
 
 const HALF = 210;
 
@@ -86,6 +87,8 @@ export default {
   terrain: { size: 520, res: 260, height },
   terrainShade: 8,
   terrainShadeRange: [0.8, 1.1], // valleys darker, crests lighter
+  decorateGround: decorateDesertGround, // ripples, tint, terrain shadows (arenas/desertGround.js)
+  onMood: (arena, m) => bakeDesertSun(arena, m.sunDir), // terrain shadows follow the sun
 
   moods: {
     // Low sun + softer sky fill so hills and dunes read through light and shade
@@ -126,7 +129,8 @@ export default {
       const x = W((r() - 0.5) * 520), y = W((r() - 0.5) * 520), rad = (8 + r() * 30) * k;
       const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
       const dark = r() < 0.5;
-      g.addColorStop(0, dark ? 'rgba(150,120,85,0.18)' : 'rgba(235,220,190,0.2)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      // faint now: the terrain tint carries the color variation
+      g.addColorStop(0, dark ? 'rgba(150,120,85,0.08)' : 'rgba(235,220,190,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     // Wind ripples: short faint strokes all leaning the same way

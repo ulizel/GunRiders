@@ -28,8 +28,8 @@ no runtime CDN dependencies.
 | Drive         | WASD                | RT / LT, L-stick | Stick: point where to go      |
 | Drift / pivot | Space               | A                | DRIFT (auto on sharp turns)   |
 | Boost         | Shift               | X                | BOOST                         |
-| Guns          | Left click / C      | RB               | FIRE                          |
-| Fire weapon   | R / right click     | LB               | WEAPON                        |
+| Guns          | Left click          | RB               | FIRE                          |
+| Fire weapon   | C / R / right click | LB               | WEAPON                        |
 | Switch weapon | Q / E / mouse wheel | B                | ⟳                             |
 | Shield        | 1                   | D-pad ▲          | shield icon                   |
 | Freeze        | 2                   | D-pad ◀          | snowflake icon                |
@@ -39,7 +39,7 @@ no runtime CDN dependencies.
 | Pause         | Esc                 | Start            | II                            |
 
 **Weapons and moves are separate.** Pickup weapons (Seekers, Power, Ricochet) form a small list you
-cycle with Q/E and fire with R; a weapon you pick up is selected automatically. The four energy moves
+cycle with Q/E and fire with C (or R / right click); a weapon you pick up is selected automatically. The four energy moves
 each have their own button and fire instantly, so an emergency Shield is always one press away. Move
 tiles light up when you can afford them and fill as energy returns. The HUD always shows the key for
 every action in the notation of the input you're using.
@@ -72,7 +72,8 @@ Drifting refills boost and a committed drift gives a speed kick on exit. Energy 
   health and threat. They attack with flanking, hunt, retreat when hurt, seek pickups and patrol, each with
   its own personality and reaction time.
 - **HUD:** item carousel with icons (previous / current / next), status bars over every car that flare on
-  change, off-screen arrows and radar dots only for enemies within 55 m.
+  change, off-screen arrows and radar dots only for enemies within 55 m. Fights between other riders beyond
+  that range show as a pulsing ring over the rough area on the minimap, fading a few seconds after they stop.
 - **Combat feel:** floating combat words (shuffled, rate-limited), item-switch tag above your car, hit
   feedback scaled by severity (flash, directional sparks, body chips, sound, body jolt, camera shake).
 - Pickups (labelled in the world): Repair, Volt Cell (boost + energy refill), the three weapons.

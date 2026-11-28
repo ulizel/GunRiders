@@ -15,8 +15,8 @@ const KEYS = {
   handbrake: ['Space'],
   boost: ['ShiftLeft', 'ShiftRight'],
   // Everything sits around WASD so the left hand never moves; the mouse covers guns / use.
-  fire: ['KeyC'],
-  use: ['KeyR'],
+  fire: [],              // guns: left mouse button
+  use: ['KeyC', 'KeyR'], // fire the selected weapon (C is the main key, R also works)
   prev: ['KeyQ'],
   next: ['KeyE'],
   ultimate: ['KeyF'],

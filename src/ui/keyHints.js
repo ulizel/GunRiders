@@ -2,7 +2,7 @@
 // from here, so on-screen prompts always show the button that actually works right now.
 
 export const KEY_HINTS = {
-  keyboard: { drive: 'WASD', drift: 'SPACE', boost: 'SHIFT', fire: 'CLICK', use: 'R', prev: 'Q', next: 'E', ultimate: 'F', pause: 'ESC',
+  keyboard: { drive: 'WASD', drift: 'SPACE', boost: 'SHIFT', fire: 'CLICK', use: 'C', prev: 'Q', next: 'E', ultimate: 'F', pause: 'ESC',
     shield: '1', freeze: '2', jump: '3', mine: '4' },
   gamepad: { drive: 'L-STICK', drift: 'A', boost: 'X', fire: 'RB', use: 'LB', prev: '', next: 'B', ultimate: 'Y', pause: 'START',
     shield: '▲', freeze: '◀', jump: '▼', mine: '▶' },

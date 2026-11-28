@@ -64,6 +64,7 @@ export class HUD {
       big: q('.center .big'), sub: q('.center .sub'), toast: q('.toast'), vignette: q('.vignette'), markers: q('.markers'), hint: q('.hint'),
     };
     this.minimap = new Minimap(el);
+    this.minimap.bind(game);
     this.combatText = new CombatText(el, game);
     this.cache = {};
     this.markers = new Map();
@@ -118,6 +119,7 @@ export class HUD {
     this.el.classList.remove('hidden');
     this.$.feed.innerHTML = '';
     this.combatText.clear();
+    this.minimap.clearPings();
     for (const m of this.markers.values()) m.el.remove();
     this.markers.clear();
     this.cache = {};

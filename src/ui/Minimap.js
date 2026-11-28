@@ -3,6 +3,15 @@
 /** Meters: enemies further away stay undisclosed (no radar dot, no off-screen arrow). */
 export const REVEAL = 55;
 
+// Combat pings: fights between other riders beyond radar range show up as a soft pulsing ring
+// over the rough area (snapped to a coarse grid), never as positions. They fade out a few
+// seconds after the shooting stops, so players can choose to crash an ongoing battle.
+const PING_GRID = 24;     // m: location is only known to this precision
+const PING_MERGE = 45;    // m: hits this close feed the same ping
+const PING_HOLD = 2.5;    // s: stays lit after the last hit, then fades
+const PING_FADE = 1.5;
+const PING_MAX = 6;
+
 export class Minimap {
   constructor(parent) {
     this.canvas = document.createElement('canvas');
@@ -11,7 +20,38 @@ export class Minimap {
     this.ctx = this.canvas.getContext('2d');
     this.size = 132;
     this.arena = null;
+    this.pings = [];
   }
+
+  /** Listen for fights between other riders (call once with the game). */
+  bind(game) {
+    this.game = game;
+    const ev = game.events;
+    ev.on('damage', ({ vehicle, source, amount }) => {
+      if (!source?.body || source === vehicle || vehicle.isLocal || source.isLocal) return; // arena hazards don't count
+      this.ping((vehicle.body.x + source.body.x) / 2, (vehicle.body.z + source.body.z) / 2, Math.min(0.5, (amount || 5) / 30));
+    });
+    ev.on('wreck', ({ victim, killer }) => {
+      if (victim.isLocal || killer?.isLocal) return;
+      this.ping(victim.body.x, victim.body.z, 1);
+    });
+  }
+
+  ping(x, z, heat) {
+    const g = this.game, me = g.local;
+    if (!me || Math.hypot(x - me.body.x, z - me.body.z) < REVEAL) return; // on radar already
+    const sx = Math.round(x / PING_GRID) * PING_GRID, sz = Math.round(z / PING_GRID) * PING_GRID;
+    let p = this.pings.find((q) => Math.hypot(q.x - sx, q.z - sz) < PING_MERGE);
+    if (!p) {
+      if (this.pings.length >= PING_MAX) this.pings.sort((a, b) => a.last - b.last).shift();
+      p = { x: sx, z: sz, heat: 0, last: 0, born: g.time };
+      this.pings.push(p);
+    }
+    p.heat = Math.min(1, p.heat + heat);
+    p.last = g.time;
+  }
+
+  clearPings() { this.pings.length = 0; }
 
   buildBase(arena) {
     this.arena = arena;
@@ -55,6 +95,7 @@ export class Minimap {
       c.fillRect(S / 2 + p.x * k - 1.5, S / 2 + p.z * k - 1.5, 3, 3);
     }
     const me = game.local;
+    this.drawPings(c, S, k, game, me);
     for (const v of game.vehicles) {
       if (!v.alive) continue;
       // Radar range: enemies show up only when they're close
@@ -66,6 +107,24 @@ export class Minimap {
       c.fillStyle = v.isLocal ? '#ffb03a' : '#ff4a2a';
       c.beginPath(); c.moveTo(0, 4.5); c.lineTo(3, -3); c.lineTo(-3, -3); c.closePath(); c.fill();
       c.restore();
+    }
+  }
+
+  drawPings(c, S, k, game, me) {
+    const t = game.time;
+    for (let i = this.pings.length - 1; i >= 0; i--) {
+      const p = this.pings[i], idle = t - p.last;
+      const near = me && Math.hypot(p.x - me.body.x, p.z - me.body.z) < REVEAL;
+      if (idle > PING_HOLD + PING_FADE || near || t < p.last) { this.pings.splice(i, 1); continue; }
+      const a = idle < PING_HOLD ? 1 : 1 - (idle - PING_HOLD) / PING_FADE;
+      const x = S / 2 + p.x * k, y = S / 2 + p.z * k;
+      // Soft core + one ring expanding outwards every 0.9 s
+      const ph = ((t - p.born) / 0.9) % 1;
+      c.fillStyle = `rgba(255,120,40,${(0.35 + 0.25 * p.heat) * a})`;
+      c.beginPath(); c.arc(x, y, 3.2, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = `rgba(255,140,60,${(1 - ph) * a})`;
+      c.lineWidth = 1.6;
+      c.beginPath(); c.arc(x, y, 3 + ph * (6 + 3 * p.heat), 0, Math.PI * 2); c.stroke();
     }
   }
 }

@@ -108,6 +108,7 @@ export class Arena {
     const ground = new THREE.Mesh(geo, mat);
     ground.receiveShadow = true;
     this.group.add(ground);
+    if (t) def.decorateGround?.(this, ground); // arena-specific terrain look (desert)
 
     // Far backdrop floor so the fog never reveals an edge
     this.farMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
