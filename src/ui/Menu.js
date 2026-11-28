@@ -147,12 +147,13 @@ export class Menu {
           <tr><td>Drift</td><td>Space</td><td>A</td><td>DRIFT (auto on sharp turns)</td></tr>
           <tr><td>Boost</td><td>Shift</td><td>X</td><td>BOOST</td></tr>
           <tr><td>Guns</td><td>Left click · C</td><td>RB</td><td>FIRE</td></tr>
-          <tr><td>Use item</td><td>R · right click</td><td>LB</td><td>USE</td></tr>
-          <tr><td>Switch item</td><td>Q / E · wheel</td><td>D-pad ◀ ▶</td><td>◀ ▶</td></tr>
+          <tr><td>Fire weapon</td><td>R · right click</td><td>LB</td><td>WEAPON</td></tr>
+          <tr><td>Switch weapon</td><td>Q / E · wheel</td><td>B</td><td>⟳</td></tr>
+          <tr><td>Shield · Freeze · Jump · Mine</td><td>1 · 2 · 3 · 4</td><td>D-pad ▲ ◀ ▼ ▶</td><td>Move icons</td></tr>
           <tr><td>Ultimate</td><td>F</td><td>Y</td><td>ULT</td></tr>
           <tr><td>Pause</td><td>Esc</td><td>Start</td><td>II</td></tr>
         </table>
-        <p class="tip">Items = pickup weapons + Freeze, Shield, Jump, Mine (cost energy). The HUD always shows the key.</p>
+        <p class="tip">Weapons come from pickups. Moves cost energy and fire instantly, no switching. The HUD always shows the key.</p>
         <button class="btn" data-a="back">BACK</button>
       </div>`;
     this.wire({ back: () => (back === 'title' ? this.showTitle() : this.showPause()) });

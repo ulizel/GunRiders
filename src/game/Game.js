@@ -348,7 +348,7 @@ export class Game {
       this.gfx.followHeadlight(lv);
       this.audio.listener.x = p.x; this.audio.listener.z = p.z;
       const active = this.state === 'playing' || this.state === 'countdown';
-      this.audio.updateEngine(b.speed / b.p.boostSpeed, lv.controls.throttle, b.boosting, lv.alive ? lv.skidAmount || 0 : 0, active && lv.alive);
+      this.audio.updateEngine(b.speed / b.p.boostSpeed, lv.controls.throttle, b.boosting, lv.alive ? lv.skidAmount || 0 : 0, active && lv.alive, b.vF, b.grounded);
     }
     if (this.state === 'menu' || this.state === 'paused') this.audio.updateEngine(0, 0, false, 0, false);
     this.weather.update(vdt, this.effects.focus.x, this.effects.focus.z, this.effects.density);

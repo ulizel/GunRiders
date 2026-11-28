@@ -2,6 +2,9 @@
 // One-shots are built from oscillators and a shared noise buffer; the player engine
 // and tire skid are continuous voices modulated every frame.
 
+// Top of each gear as a fraction of boost top speed
+const GEARS = [0.2, 0.36, 0.54, 0.75, 1.0];
+
 export class Audio {
   constructor(settings) {
     this.settings = settings;
@@ -40,20 +43,55 @@ export class Audio {
     if (this.master) this.master.gain.setTargetAtTime(on ? 0.7 : 0, this.ctx.currentTime, 0.05);
   }
 
+  /**
+   * Player engine: a geared RPM model drives a layered combustion voice.
+   *   firing tone   custom wave rich in low harmonics, plus a detuned twin for grit
+   *   half order    one octave down, gives the heavy V-engine lope (not a thin single-cylinder buzz)
+   *   exhaust rasp  band-passed noise that follows RPM and only opens up under load
+   * Everything runs through a soft saturator whose drive rises with throttle, then a gentle
+   * (non-resonant) low-pass: on throttle the engine barks, off throttle it falls dark and quiet.
+   */
   buildEngine() {
     const ctx = this.ctx;
-    const g = (this.engineGain = ctx.createGain());
-    g.gain.value = 0;
+    const out = (this.engineGain = ctx.createGain());
+    out.gain.value = 0;
     const lp = (this.engineFilter = ctx.createBiquadFilter());
-    lp.type = 'lowpass';
-    lp.frequency.value = 600;
-    lp.Q.value = 3;
-    this.engA = ctx.createOscillator(); this.engA.type = 'sawtooth';
-    this.engB = ctx.createOscillator(); this.engB.type = 'square';
-    const gb = ctx.createGain(); gb.gain.value = 0.5;
-    this.engA.connect(lp); this.engB.connect(gb).connect(lp);
-    lp.connect(g).connect(this.master);
-    this.engA.start(); this.engB.start();
+    lp.type = 'lowpass'; lp.Q.value = 0.6; lp.frequency.value = 300;
+    const drive = (this.engineDrive = ctx.createGain());
+    drive.gain.value = 1;
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); }
+    shaper.curve = curve;
+    drive.connect(shaper).connect(lp).connect(out).connect(this.master);
+
+    // Combustion pulse: decaying harmonics with a bump on the 2nd/4th (exhaust pulses), fixed phases
+    const N = 24, re = new Float32Array(N + 1), im = new Float32Array(N + 1);
+    for (let n = 1; n <= N; n++) {
+      const a = (1 / n ** 1.15) * (n === 2 ? 1.5 : n === 4 ? 1.25 : 1);
+      const ph = (n * 2.39996) % (Math.PI * 2); // golden-angle phases: punchy, not a sawtooth edge
+      re[n] = a * Math.cos(ph); im[n] = a * Math.sin(ph);
+    }
+    const wave = ctx.createPeriodicWave(re, im);
+    const voice = (mult, gain) => {
+      const o = ctx.createOscillator(); o.setPeriodicWave(wave);
+      const g = ctx.createGain(); g.gain.value = gain;
+      o.connect(g).connect(drive); o.start();
+      return { o, mult };
+    };
+    this.engVoices = [voice(1, 0.5), voice(1.007, 0.3), voice(0.5, 0.42)];
+    // Low sine body so small speakers still hear weight
+    const sub = ctx.createOscillator(); sub.type = 'sine';
+    const subG = ctx.createGain(); subG.gain.value = 0.35;
+    sub.connect(subG).connect(drive); sub.start();
+    this.engVoices.push({ o: sub, mult: 0.5 });
+    // Exhaust rasp
+    const rasp = ctx.createBufferSource(); rasp.buffer = this.noise; rasp.loop = true;
+    const rbp = (this.raspFilter = ctx.createBiquadFilter()); rbp.type = 'bandpass'; rbp.Q.value = 1.4; rbp.frequency.value = 300;
+    this.raspGain = ctx.createGain(); this.raspGain.gain.value = 0;
+    rasp.connect(rbp).connect(this.raspGain).connect(drive); rasp.start();
+
+    this.eng = { rpm: 0.1, gear: 0, t: 0, shift: 0 };
 
     // Tire skid: looping band-passed noise
     const skid = ctx.createBufferSource();
@@ -64,15 +102,44 @@ export class Audio {
     skid.start();
   }
 
-  /** Called each frame with the player vehicle state. */
-  updateEngine(speedNorm, throttle, boosting, skid, active) {
+  /**
+   * Called each frame with the player vehicle state.
+   * speedNorm 0..1 of boost top speed, throttle -1..1, vF signed forward speed (braking = throttle against it).
+   */
+  updateEngine(speedNorm, throttle, boosting, skid, active, vF = 0, grounded = true) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    const base = 46 + speedNorm * 120 + (boosting ? 30 : 0);
-    this.engA.frequency.setTargetAtTime(base, t, 0.05);
-    this.engB.frequency.setTargetAtTime(base * 0.502, t, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(400 + Math.abs(throttle) * 900 + speedNorm * 800 + (boosting ? 900 : 0), t, 0.08);
-    this.engineGain.gain.setTargetAtTime(active ? 0.06 + Math.abs(throttle) * 0.05 + (boosting ? 0.04 : 0) : 0, t, 0.1);
+    const t = this.ctx.currentTime, e = this.eng;
+    const dt = Math.min(0.1, Math.max(0, t - e.t)); e.t = t;
+    const braking = throttle * vF < -0.5;
+    const load = active ? (braking ? 0 : Math.abs(throttle)) : 0;
+
+    // Gearbox: five forward gears with hysteresis. Inside a gear RPM climbs with speed,
+    // an upshift drops it back, so acceleration sounds like a car pulling through gears.
+    const TOP = GEARS, s = speedNorm;
+    let g = e.gear;
+    if (g < TOP.length - 1 && s > TOP[g] * 0.97) g++;
+    else if (g > 0 && s < TOP[g - 1] * 0.82) g--;
+    if (g > e.gear) e.shift = 0.12; // brief torque cut while the clutch is in
+    e.gear = g;
+    const lo = g > 0 ? TOP[g - 1] * 0.55 : 0;
+    let target = 0.1 + Math.min(1, Math.max(0, (s - lo) / (TOP[g] - lo))) * 0.8;
+    if (load > 0 && (!grounded || s < 0.06)) target = Math.max(target, 0.3 + 0.45 * load); // airborne / wheelspin: free rev
+    if (boosting) target = Math.min(1, target + 0.08);
+    if (!active) target = 0.08;
+    e.shift = Math.max(0, e.shift - dt);
+    const rate = target > e.rpm ? (e.shift > 0 ? 3 : 9 * (0.4 + load)) : (e.shift > 0 ? 22 : 5);
+    e.rpm += (target - e.rpm) * Math.min(1, dt * rate);
+
+    const f = 30 + e.rpm * 145; // firing frequency, Hz
+    for (const vc of this.engVoices) vc.o.frequency.setTargetAtTime(f * vc.mult, t, 0.03);
+    const cut = e.shift > 0 ? 0.35 : 1;
+    this.engineDrive.gain.setTargetAtTime(0.7 + load * 1.1 + (boosting ? 0.3 : 0), t, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(170 + e.rpm * 650 + load * 650 + (boosting ? 300 : 0), t, 0.06);
+    this.raspFilter.frequency.setTargetAtTime(f * 3.2, t, 0.05);
+    this.raspGain.gain.setTargetAtTime(active ? (0.04 + load * 0.22) * (0.4 + e.rpm) * cut : 0, t, 0.06);
+    // Overall level: ~40% under the old engine, so guns and impacts sit on top
+    const level = active ? (0.038 + load * 0.016 + e.rpm * 0.012 + (boosting ? 0.008 : 0)) * (braking ? 0.9 : 1) * (0.55 + 0.45 * cut) : 0;
+    this.engineGain.gain.setTargetAtTime(level, t, 0.08);
     this.skidGain.gain.setTargetAtTime(active ? skid * 0.12 : 0, t, 0.06);
   }
 
@@ -86,7 +153,7 @@ export class Audio {
   play(name, pos, vol = 1) {
     if (!this.ctx || !this.settings.sound) return;
     const now = this.ctx.currentTime;
-    const minGap = { gun: 0.035, hit: 0.04, spark: 0.06 }[name] || 0.015;
+    const minGap = { gun: 0.035, hit: 0.04, spark: 0.06, deny: 0.18 }[name] || 0.015;
     if (now - (this.lastPlay[name] || 0) < minGap) return;
     this.lastPlay[name] = now;
     const v = vol * this.att(pos) * this.sfxVolume;
@@ -143,6 +210,15 @@ export class Audio {
   sfx_land(t, v) { this.tone(t, 0.2, 0.5 * v, 'sine', 90, 40); this.noiseBurst(t, 0.15, 0.3 * v, 'lowpass', 800, 100); }
   sfx_overheat(t, v) { this.noiseBurst(t, 0.6, 0.3 * v, 'highpass', 4000, 1500); this.tone(t, 0.3, 0.12 * v, 'square', 300, 150); }
   sfx_vent(t, v) { this.noiseBurst(t, 1.4, 0.6 * v, 'lowpass', 400, 1400); }
+  // Can't-use cue: a soft, muted two-step "dut-dum" (falling, low-passed by the triangle's
+  // softness). Quiet, short, and rate limited so mashing a button never turns into noise.
+  sfx_deny(t, v) {
+    const k = Math.min(1, (t - (this.lastDenyEnd || 0)) / 0.8); // repeated presses get quieter
+    const q = 0.4 + 0.6 * k;
+    this.tone(t, 0.05, 0.11 * v * q, 'triangle', 520, 430);
+    this.tone(t + 0.06, 0.09, 0.09 * v * q, 'triangle', 340, 300);
+    this.lastDenyEnd = t;
+  }
   sfx_warn(t, v) { this.tone(t, 0.15, 0.15 * v, 'square', 520, 520); }
   sfx_break(t, v) { this.noiseBurst(t, 0.25, 0.5 * v, 'bandpass', 1200, 300, 0.8); this.tone(t, 0.1, 0.2 * v, 'square', 200, 80); }
   sfx_wreck(t, v) { this.sfx_bigExplosion(t, v); }

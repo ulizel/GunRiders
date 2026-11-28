@@ -1,5 +1,6 @@
 // Unified input: keyboard, gamepad and touch all resolve to the same control intent:
-//   { throttle, steer, handbrake, boost, fire, use, prev, next, ultimate }
+//   { throttle, steer, handbrake, boost, fire, use, prev, next, ultimate, move }
+// `move` is the id of an energy move pressed this frame (each move has its own button).
 // Touch uses "point to steer": the stick gives a world direction and the car turns toward it.
 
 import { clamp, wrapAngle } from '../util/math.js';
@@ -19,7 +20,13 @@ const KEYS = {
   prev: ['KeyQ'],
   next: ['KeyE'],
   ultimate: ['KeyF'],
+  // Energy moves: one key each, no switching (order matches MOVE_ORDER and the HUD tiles)
+  shield: ['Digit1', 'Numpad1'],
+  freeze: ['Digit2', 'Numpad2'],
+  jump: ['Digit3', 'Numpad3'],
+  mine: ['Digit4', 'Numpad4'],
 };
+const MOVE_IDS = ['shield', 'freeze', 'jump', 'mine'];
 
 export class Input {
   constructor(root, events) {
@@ -82,11 +89,13 @@ export class Input {
         steer: sx,
         handbrake: b(0),
         boost: b(2),
-        fire: b(5) || b(1),
+        fire: b(5),
         use: b(4),
-        prev: b(14),
-        next: b(15),
+        prev: false,
+        next: b(1), // B cycles weapons
         ultimate: b(3),
+        // D-pad: up Shield, left Freeze, down Jump, right Mine
+        move: b(12) ? 'shield' : b(14) ? 'freeze' : b(13) ? 'jump' : b(15) ? 'mine' : null,
       };
     }
     return null;
@@ -121,8 +130,9 @@ export class Input {
       c.handbrake = t.drift || (t.stickActive && t.stickMag > 0.5 && Math.abs(this.lastDiff || 0) > 1.35 && body.speed > 10);
       c.boost = t.boost;
       c.fire = t.fire;
-      c.use = t.use || this.touch.take('use'); c.prev = t.prev || this.touch.take('prev');
+      c.use = t.use || this.touch.take('use'); c.prev = false;
       c.next = t.next || this.touch.take('next'); c.ultimate = t.ultimate || this.touch.take('ultimate');
+      c.move = MOVE_IDS.find((m) => this.touch.take(m) || t[m]) || null;
     } else if (this.mode === 'gamepad' && pad) {
       Object.assign(c, pad);
     } else {
@@ -135,6 +145,7 @@ export class Input {
       c.prev = this.key('prev') || this.wheel < 0;
       c.next = this.key('next') || this.wheel > 0;
       c.ultimate = this.key('ultimate');
+      c.move = MOVE_IDS.find((m) => this.key(m)) || null;
       this.wheel = 0; // one switch per wheel notch
       this.tapped.clear();
     }

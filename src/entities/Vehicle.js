@@ -19,7 +19,7 @@ const _v = { x: 0, y: 0, z: 0 };
 // `select` lets AI (or a future remote peer) pick an item by id directly.
 export const emptyControls = () => ({
   throttle: 0, steer: 0, handbrake: false, boost: false,
-  fire: false, use: false, prev: false, next: false, ultimate: false, select: null,
+  fire: false, use: false, prev: false, next: false, ultimate: false, select: null, move: null,
 });
 
 let nextId = 1;

@@ -5,6 +5,7 @@ import { Minimap, REVEAL } from './Minimap.js';
 import { CombatText } from './CombatText.js';
 import { KEY_HINTS, hintLine, pressFor } from './keyHints.js';
 import { iconFor } from './icons.js';
+import { MOVES, MOVE_ORDER } from '../weapons/EnergyMoves.js';
 
 const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -33,16 +34,18 @@ export class HUD {
       <div class="reticle"></div>
       <div class="feed"></div>
       <div class="weapons">
-        <div class="wpn guns"><small><kbd data-k="fire"></kbd> GUNS</small><div class="bar heat"><i></i></div></div>
+        <div class="wpn guns"><small class="lbl"><kbd data-k="fire"></kbd>GUNS</small><div class="bar heat"><i></i></div></div>
         <div class="wpn item">
           <div class="carousel"><kbd data-k="prev"></kbd><i class="cico side cprev"></i>
             <div class="cur"><i class="cico main"></i><div class="iname"><b></b><span></span></div></div>
             <i class="cico side cnext"></i><kbd data-k="next"></kbd></div>
-          <div class="slots"></div>
-          <small class="iuse"><kbd data-k="use"></kbd> USE</small>
+          <small class="lbl iuse"><kbd data-k="use"></kbd><span>FIRE</span></small>
         </div>
-        <div class="wpn energy"><small>ENERGY</small><div class="bar en"><i></i></div></div>
-        <div class="wpn ult"><small><kbd data-k="ultimate"></kbd> <span class="ultname"></span></small><div class="bar ultbar"><i></i></div><b class="ready">READY</b></div>
+        <div class="wpn moves">
+          <div class="mtiles">${MOVE_ORDER.map((id) => `<div class="mt" data-m="${id}" style="--c:${hex(MOVES[id].color)}"><i class="mfill"></i><i class="mico">${iconFor(id)}</i><kbd data-k="${id}"></kbd></div>`).join('')}</div>
+          <div class="bar en"><i></i></div>
+        </div>
+        <div class="wpn ult"><small class="lbl"><kbd data-k="ultimate"></kbd><span class="ultname"></span><b class="ready">READY</b></small><div class="bar ultbar"><i></i></div></div>
       </div>
       <div class="center"><div class="big"></div><div class="sub"></div></div>
       <div class="toast"></div>
@@ -54,7 +57,8 @@ export class HUD {
       rider: q('.rider'), car: q('.car'), hp: q('.hp i'), hpTrail: q('.hp em'), boost: q('.boost i'),
       lives: q('.lives'), rivals: q('.rivals'), clock: q('.clock'), feed: q('.feed'),
       labels: q('.labels'), reticle: q('.reticle'), en: q('.en i'),
-      heat: q('.heat i'), heatBox: q('.guns'), item: q('.wpn.item'), iname: q('.iname b'), icount: q('.iname span'), slots: q('.slots'),
+      heat: q('.heat i'), heatBox: q('.guns'), item: q('.wpn.item'), iname: q('.iname b'), icount: q('.iname span'), iuse: q('.iuse'),
+      mtiles: MOVE_ORDER.map((id) => q(`.mt[data-m=${id}]`)), mfills: MOVE_ORDER.map((id) => q(`.mt[data-m=${id}] .mfill`)),
       ult: q('.wpn.ult'), ultBar: q('.ultbar i'), ultName: q('.ultname'),
       cur: q('.carousel .cur'), cMain: q('.cico.main'), cPrev: q('.cico.cprev'), cNext: q('.cico.cnext'),
       big: q('.center .big'), sub: q('.center .sub'), toast: q('.toast'), vignette: q('.vignette'), markers: q('.markers'), hint: q('.hint'),
@@ -182,23 +186,31 @@ export class HUD {
     const heat = v.primary.heat;
     this.set('heat', $.heat, Math.round(heat * 100), (x) => ($.heat.style.transform = `scaleX(${x / 100})`));
     this.set('oh', $.heatBox, v.primary.overheated, (x) => $.heatBox.classList.toggle('over', x));
-    // Selected item: name, ammo or energy cost, the strip of everything you can switch to
+    // Weapon card: selected pickup weapon with neighbours, or an empty state
     const lo = v.loadout, slots = lo.slots(), cur = lo.current;
-    this.set('iname', $.iname, cur.id, () => { $.iname.textContent = cur.name; $.iname.style.color = hex(cur.color); });
-    // Carousel: what you have, what's on either side
-    const ci = slots.findIndex((x) => x.id === cur.id);
-    const pv = slots[(ci - 1 + slots.length) % slots.length], nx = slots[(ci + 1) % slots.length];
-    this.set('carousel', null, `${pv.id}|${cur.id}|${nx.id}`, () => {
-      $.cMain.innerHTML = iconFor(cur.id); $.cMain.style.color = hex(cur.color);
-      $.cPrev.innerHTML = iconFor(pv.id); $.cPrev.style.color = hex(pv.color);
-      $.cNext.innerHTML = iconFor(nx.id); $.cNext.style.color = hex(nx.color);
+    const ci = cur ? slots.indexOf(slots.find((x) => x.id === cur.id)) : -1;
+    const pv = slots.length > 1 ? slots[(ci - 1 + slots.length) % slots.length] : null;
+    const nx = slots.length > 1 ? slots[(ci + 1) % slots.length] : null;
+    this.set('carousel', null, `${pv?.id}|${cur?.id}|${nx?.id}`, () => {
+      const put = (el, s) => { el.innerHTML = s ? iconFor(s.id) : ''; el.style.color = s ? hex(s.color) : ''; };
+      put($.cMain, cur); put($.cPrev, pv); put($.cNext, nx);
+      $.iname.textContent = cur ? cur.name : 'NO WEAPON';
+      $.iname.style.color = cur ? hex(cur.color) : '';
+      $.item.classList.toggle('none', !cur);
+      $.item.classList.toggle('multi', slots.length > 1);
     });
-    this.set('icount', $.icount, cur.kind === 'weapon' ? `×${cur.count}` : `${cur.cost} EN`);
-    this.set('iready', $.item, `${cur.ready}${lo.denied > 0}`, () => { $.item.classList.toggle('notready', !cur.ready); $.item.classList.toggle('denied', lo.denied > 0); });
-    this.set('slots', $.slots, slots.map((x) => x.id + (x.ready ? 1 : 0) + (x.id === cur.id ? '*' : '')).join(), () => {
-      $.slots.innerHTML = slots.map((x) => `<i class="${x.id === cur.id ? 'sel' : ''} ${x.ready ? '' : 'off'}" style="--c:${hex(x.color)}">${x.kind === 'weapon' ? x.count : ''}</i>`).join('');
-    });
+    this.set('icount', $.icount, cur ? `×${cur.count}` : '');
+    this.set('idenied', $.item, lo.denied > 0, (x) => $.item.classList.toggle('denied', x));
+    // Move tiles: lit when affordable, the fill shows how close an unaffordable one is
     const en = v.energy, enK = en.energy / en.max;
+    MOVE_ORDER.forEach((id, i) => {
+      const k = Math.min(1, en.energy / MOVES[id].cost), ok = en.can(id);
+      this.set(`m${id}`, null, `${ok}${Math.round(k * 20)}${lo.deniedMove === id}`, () => {
+        $.mtiles[i].classList.toggle('ok', ok);
+        $.mtiles[i].classList.toggle('denied', lo.deniedMove === id);
+        $.mfills[i].style.transform = `scaleY(${ok ? 1 : k})`;
+      });
+    });
     this.set('en', $.en, Math.round(enK * 100), (x) => ($.en.style.transform = `scaleX(${x / 100})`));
     const ult = v.ultimate.charge;
     this.set('ult', $.ultBar, Math.round(ult * 100), (x) => { $.ultBar.style.transform = `scaleX(${x / 100})`; $.ult.classList.toggle('ready', x >= 100); });
@@ -207,7 +219,7 @@ export class HUD {
     this.set('rivals', $.rivals, `${g.match.rivalsLeft}/${g.match.rivalsTotal}`);
     const t = Math.floor(g.match.time);
     this.set('clock', $.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-    if (g.input.mode === 'touch') g.input.touch.sync({ id: cur.id, name: cur.name, color: hex(cur.color), count: cur.kind === 'weapon' ? cur.count : `${cur.cost}`, ready: cur.ready, ult, boost, energy: enK });
+    if (g.input.mode === 'touch') g.input.touch.sync({ id: cur?.id || '', name: cur ? cur.name : 'NONE', color: cur ? hex(cur.color) : '', count: cur ? cur.count : '', ready: !!cur, multi: slots.length > 1, ult, boost, energy: en.energy, moves: MOVE_ORDER.map((id) => en.can(id)) });
 
     this.damageFlash = Math.max(0, this.damageFlash - dt * 2);
     const vig = Math.max(this.damageFlash, hp < 0.3 && v.alive ? 0.35 + Math.sin(g.time * 6) * 0.15 : 0);
@@ -293,9 +305,9 @@ export class HUD {
     if (!t) { if (this.reticleOn) { r.classList.remove('on'); this.reticleOn = false; } return; }
     const p = this.toScreen(t.root.position, 1, _s);
     if (!p) return;
-    const cur = v.loadout.current;
-    r.className = `reticle on ${cur.id === 'seekers' ? 'lock' : 'aim'}`;
-    r.style.setProperty('--c', hex(cur.color));
+    const id = v.loadout.current?.id;
+    r.className = `reticle on ${id === 'seekers' ? 'lock' : 'aim'}`;
+    r.style.setProperty('--c', hex(v.loadout.aimColor));
     r.style.transform = `translate(${_s.x.toFixed(1)}px, ${_s.y.toFixed(1)}px)`;
     this.reticleOn = true;
   }

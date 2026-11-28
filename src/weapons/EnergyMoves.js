@@ -11,7 +11,8 @@ export const MOVES = {
   mine: { name: 'MINE', cost: 35, color: 0xff5a3a,
     arm: 0.6, life: 25, trigger: 2.8, blast: { radius: 5, damage: 34, force: 14, lift: 11, scale: 1.1 } },
 };
-export const MOVE_ORDER = ['freeze', 'shield', 'jump', 'mine'];
+// Order = hotkeys 1-4: Shield first, the panic button sits under the strongest finger.
+export const MOVE_ORDER = ['shield', 'freeze', 'jump', 'mine'];
 
 export class EnergyMoves {
   constructor(vehicle) {

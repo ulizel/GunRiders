@@ -7,6 +7,7 @@
 //   * Target choice favors close, wounded and threatening enemies, with per-bot personality and
 //     a little randomness so behavior isn't predictable.
 
+import { MOVES } from '../weapons/EnergyMoves.js';
 import { clamp, wrapAngle } from '../util/math.js';
 import { pointInCollider } from '../physics/collision.js';
 import { hasLineOfSight } from '../weapons/targeting.js';
@@ -82,9 +83,9 @@ export class BotController {
   update(dt, v, game) {
     const c = v.controls, b = v.body;
     c.fire = c.use = c.prev = c.next = c.ultimate = c.boost = c.handbrake = false;
-    c.select = null;
-    // Bots pick an item by id and press "use", exactly like a player switching then firing
-    const useItem = (id) => { c.select = id; c.use = true; };
+    c.select = null; c.move = null;
+    // Same buttons as a player: a move has its own button, a weapon is selected then fired
+    const useItem = (id) => { if (MOVES[id]) c.move = id; else { c.select = id; c.use = true; } };
 
     // --- Perception & target choice (staggered for performance and human-like reaction) ---
     this.retarget -= dt;

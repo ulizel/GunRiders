@@ -1,4 +1,5 @@
 import { iconFor } from './icons.js';
+import { MOVES, MOVE_ORDER } from '../weapons/EnergyMoves.js';
 // On-screen controls for phones/tablets: floating joystick on the left half,
 // action buttons on the right. Multi-touch safe via pointer IDs.
 
@@ -7,20 +8,22 @@ export class TouchControls {
     this.onUse = onUse;
     this.onPause = null;
     this.state = { stickActive: false, stickX: 0, stickY: 0, stickMag: 0,
-      fire: false, use: false, prev: false, next: false, ultimate: false, boost: false, drift: false };
+      fire: false, use: false, prev: false, next: false, ultimate: false, boost: false, drift: false,
+      shield: false, freeze: false, jump: false, mine: false };
     const el = document.createElement('div');
     el.className = 'touch';
-    // Seven controls total: FIRE, USE (+ ◀ ▶ to switch item), ULT, BOOST, DRIFT
+    // FIRE (guns) + WEAPON (fires the selected pickup, ⟳ switches) + four move icons that fire
+    // instantly + ULT, BOOST, DRIFT. Moves sit in an arc above the thumb's resting spot.
     el.innerHTML = `
       <div class="stick-zone"><div class="stick-base"><div class="stick-knob"></div></div></div>
       <div class="tbtns">
         <button class="tbtn fire" data-b="fire"><span>FIRE</span></button>
         <button class="tbtn use" data-b="use"><i class="tico"></i><b class="iname">—</b><span class="icount"></span></button>
-        <button class="tbtn prev" data-b="prev"><span>◀</span></button>
-        <button class="tbtn next" data-b="next"><span>▶</span></button>
+        <button class="tbtn next" data-b="next" aria-label="Switch weapon"><span>⟳</span></button>
         <button class="tbtn ult" data-b="ultimate"><i class="cd"></i><span>ULT</span></button>
         <button class="tbtn boost" data-b="boost"><i class="meter"></i><span>BOOST</span></button>
         <button class="tbtn drift" data-b="drift"><span>DRIFT</span></button>
+        ${MOVE_ORDER.map((id) => `<button class="tbtn mv ${id}" data-b="${id}" aria-label="${MOVES[id].name}" style="--c:#${MOVES[id].color.toString(16).padStart(6, '0')}"><i class="mfill"></i><i class="tico">${iconFor(id)}</i></button>`).join('')}
       </div>
       <button class="tpause" aria-label="Pause">II</button>`;
     root.appendChild(el);
@@ -111,8 +114,15 @@ export class TouchControls {
       this.tico.innerHTML = iconFor(st.id); this.tico.style.color = st.color;
       this.buttons.use.classList.remove('swap'); void this.buttons.use.offsetWidth; this.buttons.use.classList.add('swap');
     }
-    if (this.icountVal !== st.count) { this.icount.textContent = st.count; this.icountVal = st.count; }
+    if (this.icountVal !== st.count) { this.icount.textContent = st.count ? `×${st.count}` : ''; this.icountVal = st.count; }
     this.buttons.use.classList.toggle('empty', !st.ready);
+    this.buttons.next.classList.toggle('off', !st.multi);
+    MOVE_ORDER.forEach((id, i) => {
+      const b = this.buttons[id], k = Math.min(1, st.energy / MOVES[id].cost);
+      b.classList.toggle('ok', st.moves[i]);
+      const q = Math.round(k * 20);
+      if (b._q !== q) { b._q = q; b.firstChild.style.transform = `scaleY(${q / 20})`; }
+    });
   }
 
   /** Was this button tapped since the last read? (consumes the tap) */

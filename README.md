@@ -29,14 +29,20 @@ no runtime CDN dependencies.
 | Drift / pivot | Space               | A                | DRIFT (auto on sharp turns)   |
 | Boost         | Shift               | X                | BOOST                         |
 | Guns          | Left click / C      | RB               | FIRE                          |
-| Use item      | R / right click     | LB               | USE                           |
-| Switch item   | Q / E / mouse wheel | D-pad ◀ ▶        | ◀ ▶                           |
+| Fire weapon   | R / right click     | LB               | WEAPON                        |
+| Switch weapon | Q / E / mouse wheel | B                | ⟳                             |
+| Shield        | 1                   | D-pad ▲          | shield icon                   |
+| Freeze        | 2                   | D-pad ◀          | snowflake icon                |
+| Jump          | 3                   | D-pad ▼          | chevron icon                  |
+| Mine          | 4                   | D-pad ▶          | mine icon                     |
 | Ultimate      | F                   | Y                | ULT                           |
 | Pause         | Esc                 | Start            | II                            |
 
-**Items** are one list: the pickup weapons you carry plus the four energy moves (Freeze, Shield, Jump,
-Mine). Switch with Q/E, use with R. Every key sits around WASD; the mouse fires. A weapon you pick up is selected automatically. The HUD always shows
-the key for every action in the notation of the input you're using.
+**Weapons and moves are separate.** Pickup weapons (Seekers, Power, Ricochet) form a small list you
+cycle with Q/E and fire with R; a weapon you pick up is selected automatically. The four energy moves
+each have their own button and fire instantly, so an emergency Shield is always one press away. Move
+tiles light up when you can afford them and fill as energy returns. The HUD always shows the key for
+every action in the notation of the input you're using.
 
 Handbrake + steer at speed is the fastest way to turn (a 180° in about a second); at low speed it pivots on the spot.
 Drifting refills boost and a committed drift gives a speed kick on exit. Energy refills over time.
@@ -98,7 +104,7 @@ src/
   entities/             Vehicle (body + procedural model + weapons + health), rimLight (fresnel rim shader)
   controllers/          LocalController (this device's input), BotController (AI)
   vehicles/             vehicle definitions (stats, handling, model builder) + registry
-  weapons/              Autocannon, EmberBarrage (ultimate), Arsenal, EnergyMoves, Loadout (item list), Projectiles
+  weapons/              Autocannon, EmberBarrage (ultimate), Arsenal, EnergyMoves, Loadout (weapon cycle + move buttons), Projectiles
   arenas/               arena definitions (layout, floor painter, landmarks), shared moods + registry
   world/                Arena builder, Terrain (heightfield), Buildings (merged city blocks), Props, Hazards, Pickups
   fx/                   VFX (three.quarks presets), Effects facade (recipes: explosion, sparks, ...),
