@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { VehicleBody } from '../physics/VehicleBody.js';
 import { WEAPONS } from '../weapons/index.js';
+import { makeHeadlightCone } from '../fx/Lightmaps.js';
 import { clamp, damp, wrapAngle } from '../util/math.js';
 
 const CHARRED = new THREE.MeshStandardMaterial({ color: 0x1b1715, roughness: 0.95, metalness: 0.1, flatShading: true });
@@ -33,6 +34,9 @@ export class Vehicle {
     this.model = model;
     this.root = model.root;
     game.scene.add(this.root);
+    // Fake headlight beam on the ground (no real light: cheap, readable at night)
+    this.headlights = makeHeadlightCone(def.physics.length / 2 - 0.1);
+    this.root.add(this.headlights);
     // Remember original materials so wrecks can be charred and later restored
     this.meshes = [];
     this.root.traverse((o) => { if (o.isMesh) this.meshes.push({ mesh: o, material: o.material }); });
@@ -234,6 +238,7 @@ export class Vehicle {
     for (const mat of m.bodyMaterials) {
       mat.emissive.setRGB(this.hitFlash * 0.9, this.hitFlash * 0.75, this.hitFlash * 0.6);
     }
+    this.headlights.visible = this.alive && b.grounded && b.y < 0.1; // flat ground only: the beam is a ground decal
     // Spawn protection blink
     this.root.visible = this.invuln > 0 ? Math.floor(this.invuln * 12) % 2 === 0 : true;
   }

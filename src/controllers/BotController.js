@@ -30,7 +30,9 @@ export class BotController {
       let best = null, bs = Infinity;
       for (const o of game.vehicles) {
         if (o === v || !o.alive || o.team === v.team) continue;
-        const d = Math.hypot(o.body.x - b.x, o.body.z - b.z) * (o.isPlayer ? 0.7 : 1);
+        // Nearest enemy wins, with a mild pull toward humans and toward whoever just hit us
+        let d = Math.hypot(o.body.x - b.x, o.body.z - b.z) * (o.isPlayer ? 0.8 : 1);
+        if (o === v.lastAttacker && game.time - v.lastAttackTime < 3) d *= 0.5;
         if (d < bs) { bs = d; best = o; }
       }
       this.target = best;
@@ -59,6 +61,20 @@ export class BotController {
     } else {
       // Patrol
       gx = Math.sin(game.time * 0.2 + v.id) * 30; gz = Math.cos(game.time * 0.17 + v.id) * 30;
+    }
+
+    // --- Route around buildings via street nodes when the goal is out of sight ---
+    const nav = game.arena.def.nav;
+    if (nav) {
+      this.navTimer = (this.navTimer || 0) - dt;
+      if (this.navTimer <= 0) {
+        this.navTimer = 0.5 + Math.random() * 0.2;
+        this.waypoint = hasLineOfSight(game, b.x, b.z, gx, gz, 1.6) ? null : this.pickWaypoint(nav, b, gx, gz, game);
+      }
+      if (this.waypoint) {
+        if (Math.hypot(this.waypoint.x - b.x, this.waypoint.z - b.z) < 7) this.navTimer = 0; // reached: re-plan
+        else { gx = this.waypoint.x; gz = this.waypoint.z; }
+      }
     }
 
     // --- Steering toward goal with obstacle probes ---
@@ -93,6 +109,8 @@ export class BotController {
       if (this.stuck > 0.9) { this.stuck = 0; this.reverse = 0.9 + Math.random() * 0.5; this.reverseSteer = Math.random() < 0.5 ? -1 : 1; }
     }
 
+    this.goalX = gx; this.goalZ = gz;
+
     // --- Weapons ---
     if (attacking && t) {
       const tb = t.body;
@@ -107,5 +125,22 @@ export class BotController {
       if (v.rockets.ammo > 0 && los && ang < 0.8 && dist < 55 && Math.random() < dt * 0.8) c.rocket = true;
       if (ang < 0.25 && dist > 30 && b.boostMeter > 0.5 && this.skill > 0.4) c.boost = true;
     }
+  }
+
+  /** Best nearby visible street node, scored by total trip length. Checks only the closest few. */
+  pickWaypoint(nav, b, gx, gz, game) {
+    const near = nav
+      .map((n) => ({ n, d: Math.hypot(n.x - b.x, n.z - b.z) }))
+      .filter((o) => o.d > 6)
+      .sort((p, q) => p.d - q.d)
+      .slice(0, 6);
+    let best = null, bs = Infinity;
+    for (const { n, d } of near) {
+      if (!hasLineOfSight(game, b.x, b.z, n.x, n.z, 1.6)) continue;
+      const rest = Math.hypot(gx - n.x, gz - n.z);
+      const score = d + rest * (hasLineOfSight(game, n.x, n.z, gx, gz, 1.6) ? 1 : 1.25);
+      if (score < bs) { bs = score; best = n; }
+    }
+    return best;
   }
 }

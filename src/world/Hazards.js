@@ -29,7 +29,7 @@ export class Hazards {
         bar.position.set(i * d.r * 0.36, 0.2, 0);
         g.add(bar);
       }
-      game.scene.add(g);
+      game.world.add(g);
       this.vents.push({ ...d, group: g, mat: hot, state: IDLE, t: 0, launched: new Set() });
     }
   }

@@ -3,6 +3,7 @@
 import { WORLD } from '../story/lore.js';
 import { VEHICLES, PLAYABLE } from '../vehicles/index.js';
 import { WEAPONS } from '../weapons/index.js';
+import { ARENAS, ARENA_ORDER } from '../arenas/index.js';
 
 const statBar = (label, n) => `<div class="stat"><span>${label}</span><i>${'<b></b>'.repeat(n)}${'<u></u>'.repeat(5 - n)}</i></div>`;
 
@@ -52,10 +53,14 @@ export class Menu {
           </section>
           <section class="card arena">
             <div class="card-k">ARENA</div>
+            <div class="moods arenas">${ARENA_ORDER.map((id) =>
+              `<button class="chip ${id === this.game.arenaId ? 'on' : ''}" data-arena="${id}">${ARENAS[id].name.replace('CINDERHALT ', '')}</button>`).join('')}</div>
             <h2>${a.name}</h2>
             <div class="driver">${a.location}</div>
             <p>${a.lore}</p>
             <p class="hz">⚠ ${a.hazardsText}</p>
+            <div class="moods"><small>CONDITIONS</small>${Object.entries(a.moods).map(([id, m]) =>
+              `<button class="chip ${id === this.game.moodId ? 'on' : ''}" data-mood="${id}">${m.label}</button>`).join('')}</div>
           </section>
         </div>
         <div class="actions">
@@ -64,6 +69,16 @@ export class Menu {
           <button class="btn" data-a="controls">CONTROLS</button>
         </div>
       </div>`;
+    this.el.querySelectorAll('[data-arena]').forEach((b) => b.addEventListener('click', () => {
+      this.game.audio.unlock(); this.game.audio.play('ui');
+      this.game.switchArena(b.dataset.arena);
+      this.showTitle();
+    }));
+    this.el.querySelectorAll('[data-mood]').forEach((b) => b.addEventListener('click', () => {
+      this.game.audio.unlock(); this.game.audio.play('ui');
+      this.game.setMood(b.dataset.mood);
+      this.el.querySelectorAll('[data-mood]').forEach((x) => x.classList.toggle('on', x === b));
+    }));
     this.wire({ start: () => this.start(), settings: () => this.showSettings('title'), controls: () => this.showControls('title') });
   }
 

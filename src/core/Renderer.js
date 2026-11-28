@@ -1,4 +1,4 @@
-// WebGL renderer, lighting rig and optional bloom. Owns quality presets and adapts
+// WebGL renderer, lighting rig, mood (lighting preset) and post effects (bloom, tilt-shift look). Owns quality presets and adapts
 // them at runtime if the frame rate can't keep up.
 
 import * as THREE from 'three';
@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LookPass } from './LookPass.js';
 import { QUALITY_PRESETS, DEFAULT_QUALITY } from '../config.js';
 
 const ORDER = ['low', 'medium', 'high'];
@@ -26,7 +27,7 @@ export class Renderer {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, 1, 1, 400);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 1, 420);
 
     this.composer = null;
     this.bloom = null;
@@ -42,38 +43,49 @@ export class Renderer {
 
   get preset() { return QUALITY_PRESETS[this.level]; }
 
-  /** Lights are created here so shadow settings stay in one place. */
-  setupLights(palette) {
+  /** Lights are created once; moods recolor them. */
+  setupLights() {
     const scene = this.scene;
-    this.hemi = new THREE.HemisphereLight(palette.sky, palette.groundLight, palette.hemiIntensity);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1);
     scene.add(this.hemi);
-
-    this.sun = new THREE.DirectionalLight(palette.sun, palette.sunIntensity);
-    this.sunDir = new THREE.Vector3(...palette.sunDir).normalize();
-    this.sun.shadow.camera.left = -42;
-    this.sun.shadow.camera.right = 42;
-    this.sun.shadow.camera.top = 42;
-    this.sun.shadow.camera.bottom = -42;
-    this.sun.shadow.camera.near = 1;
-    this.sun.shadow.camera.far = 160;
+    this.sun = new THREE.DirectionalLight(0xffffff, 1);
+    this.sunDir = new THREE.Vector3(0, 1, 0);
+    const sc = this.sun.shadow.camera;
+    sc.left = -46; sc.right = 46; sc.top = 46; sc.bottom = -46; sc.near = 1; sc.far = 200;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.03;
     scene.add(this.sun, this.sun.target);
 
     // A single reusable flash light for explosions (constant light count = no shader recompiles)
-    this.flash = new THREE.PointLight(0xff8a3a, 0, 28, 1.6);
+    this.flash = new THREE.PointLight(0xff8a3a, 0, 30, 1.6);
     scene.add(this.flash);
     this.flashIntensity = 0;
-
-    scene.fog = new THREE.Fog(palette.fog, palette.fogNear, palette.fogFar);
-    scene.background = new THREE.Color(palette.fog);
+    scene.fog = new THREE.Fog(0x000000, 50, 150);
+    scene.background = new THREE.Color();
     this.applyQuality();
+  }
+
+  /** Apply a mood: { sky, groundLight, hemiIntensity, sun, sunIntensity, sunDir, fog, fogNear, fogFar, exposure, grade } */
+  applyMood(m) {
+    this.mood = m;
+    this.hemi.color.set(m.sky);
+    this.hemi.groundColor.set(m.groundLight);
+    this.hemi.intensity = m.hemiIntensity;
+    this.sun.color.set(m.sun);
+    this.sun.intensity = m.sunIntensity;
+    this.sunDir.set(...m.sunDir).normalize();
+    this.scene.fog.color.set(m.fog);
+    this.scene.fog.near = m.fogNear;
+    this.scene.fog.far = m.fogFar;
+    this.scene.background.set(m.fog);
+    this.renderer.toneMappingExposure = m.exposure ?? 1.05;
+    this.look?.setGrade(m.grade || {});
   }
 
   /** Keep the shadow frustum centered on the action, snapped to texels to avoid shimmer. */
   followShadow(x, z) {
     const size = this.sun.shadow.mapSize.x || 1024;
-    const texel = 84 / size;
+    const texel = 92 / size;
     const sx = Math.round(x / texel) * texel, sz = Math.round(z / texel) * texel;
     this.sun.target.position.set(sx, 0, sz);
     this.sun.position.set(sx + this.sunDir.x * 80, this.sunDir.y * 80, sz + this.sunDir.z * 80);
@@ -106,14 +118,21 @@ export class Renderer {
     // Materials must recompile when shadow support toggles.
     this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); });
 
-    if (p.bloom && !this.composer) {
+    if ((p.bloom || p.look) && !this.composer) {
       this.composer = new EffectComposer(r);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.82);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.55, 0.8);
       this.composer.addPass(this.bloom);
+      this.look = new LookPass();
+      this.composer.addPass(this.look);
       this.composer.addPass(new OutputPass());
+      if (this.mood) this.look.setGrade(this.mood.grade || {});
     }
-    this.useComposer = p.bloom;
+    if (this.composer) {
+      this.bloom.enabled = p.bloom;
+      this.look.enabled = p.look;
+    }
+    this.useComposer = p.bloom || p.look;
     this.onResize();
   }
 

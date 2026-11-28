@@ -1,6 +1,7 @@
 // In-game HUD (DOM overlay). Only touches the DOM when values change.
 
 import * as THREE from 'three';
+import { Minimap } from './Minimap.js';
 
 const _v = new THREE.Vector3();
 
@@ -40,6 +41,7 @@ export class HUD {
       heat: q('.heat i'), heatBox: q('.guns'), charge: q('.charge i'), mortarBox: q('.mortar'), ammo: q('.seek .ammo'), seekBox: q('.seek'),
       big: q('.center .big'), sub: q('.center .sub'), toast: q('.toast'), vignette: q('.vignette'), markers: q('.markers'), hint: q('.hint'),
     };
+    this.minimap = new Minimap(el);
     this.cache = {};
     this.markers = new Map();
     this.hpTrail = 1;
@@ -149,6 +151,7 @@ export class HUD {
     this.set('vig', $.vignette, Math.round(vig * 50), (x) => ($.vignette.style.opacity = x / 50));
 
     this.updateMarkers(dt);
+    this.minimap.draw(g);
   }
 
   /** Health bars over enemies and edge arrows for off-screen ones. */

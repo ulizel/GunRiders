@@ -12,16 +12,18 @@ function scorchTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,255,255,0.95)');
-  g.addColorStop(0.45, 'rgba(255,255,255,0.6)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 128, 128); // alphaMap reads green: paint grayscale
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  g.addColorStop(0, '#f2f2f2');
+  g.addColorStop(0.45, '#999');
+  g.addColorStop(1, '#000');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   // ragged splatter so marks don't look like perfect discs
   for (let i = 0; i < 26; i++) {
-    const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 26;
-    ctx.fillStyle = `rgba(255,255,255,${0.2 + Math.random() * 0.3})`;
+    const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 20;
+    const v = (50 + Math.random() * 80) | 0;
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
     ctx.beginPath(); ctx.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2 + Math.random() * 6, 0, Math.PI * 2); ctx.fill();
   }
   return new THREE.CanvasTexture(c);

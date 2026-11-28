@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { mat, glow } from '../vehicles/parts.js';
 import { instanced } from '../world/Arena.js';
 import { makeCircle } from '../physics/collision.js';
+import { buildBuildings } from '../world/Buildings.js';
+import { DUSK, NIGHT } from './moods.js';
 
 const HALF = 60;
 
@@ -17,15 +19,22 @@ export default {
   hazardsText: 'Floor vents erupt on a cycle. Red drums explode. The crucible is solid steel.',
 
   half: HALF,
-  groundExtent: 170,
+  groundExtent: 200,
   wallHeight: 3.2,
 
-  palette: {
-    sky: 0xffc4a0, groundLight: 0x2a1e1a, hemiIntensity: 0.95,
-    sun: 0xffd0a0, sunIntensity: 2.6, sunDir: [-0.55, 1, 0.42],
-    fog: 0x2b1c17, fogNear: 70, fogFar: 175,
-    outerGround: 0x1d1512,
+  // Lighting presets. The menu lets the rider pick one; everything visual keys off these.
+  moods: {
+    dusk: DUSK,
+    night: NIGHT,
   },
+  defaultMood: 'dusk',
+
+  // Street lamps: inside the pit (corners/sides) and along the ring road outside the walls.
+  lamps: [
+    ...[[-56, -20, Math.PI / 2], [-56, 20, Math.PI / 2], [56, -20, -Math.PI / 2], [56, 20, -Math.PI / 2],
+      [-20, -56, 0], [20, -56, 0], [-20, 56, Math.PI], [20, 56, Math.PI]].map(([x, z, rot]) => ({ x, z, rot })),
+    ...ringLamps(),
+  ],
 
   materials: {
     wall: mat(0x6e655c, { roughness: 0.9, metalness: 0.05 }),
@@ -106,6 +115,15 @@ export default {
     const rnd = mulberry(7);
     ctx.fillStyle = '#2a201b';
     ctx.fillRect(0, 0, size, size);
+    // Ring road outside the walls
+    const r0 = W(-HALF - 12), r1 = W(HALF + 12);
+    ctx.fillStyle = '#3a3532'; ctx.fillRect(r0, r0, r1 - r0, r1 - r0);
+    ctx.strokeStyle = 'rgba(230,200,120,0.55)'; ctx.lineWidth = 0.35 * k; ctx.setLineDash([3 * k, 3 * k]);
+    const mid = HALF + 7;
+    ctx.strokeRect(W(-mid), W(-mid), W(mid) - W(-mid), W(mid) - W(-mid));
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(220,215,205,0.35)'; ctx.lineWidth = 0.25 * k;
+    ctx.strokeRect(W(-HALF - 11.5), W(-HALF - 11.5), W(HALF + 11.5) - W(-HALF - 11.5), W(HALF + 11.5) - W(-HALF - 11.5));
     // Inner floor
     const a = W(-HALF), b = W(HALF);
     ctx.fillStyle = '#5b524b';
@@ -230,39 +248,45 @@ export default {
       if (game && Math.random() < 0.3) game.effects.fireLick((Math.random() - 0.5) * 2.5, 11.8, (Math.random() - 0.5) * 2.5, 1.6);
     });
 
-    // --- Outer foundry halls (decor, beyond the walls) ---
-    const hall = mat(0x3d3330, { roughness: 0.85, metalness: 0.2 });
-    const roof = mat(0x2a2422, { roughness: 0.7, metalness: 0.4 });
-    const windows = glow(0xff9a40, 1.6);
-    const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const halls = [], roofs = [], wins = [];
+    // --- Cinderhalt itself: a ring road, then city blocks rising around the pit ---
     const rnd = mulberry(3);
+    const tints = [0xffffff, 0xf2e6d6, 0xe6ddd2, 0xd9cfc4, 0xf5ece0, 0xcfc6bc];
+    const blocks = [];
+    const ROAD = HALF + 12; // inner edge of the first building row
     for (let side = 0; side < 4; side++) {
-      for (let i = -3; i <= 3; i++) {
-        const along = i * 22 + (rnd() - 0.5) * 6;
-        const out = HALF + 20 + rnd() * 10;
-        const w = 14 + rnd() * 6, d = 12 + rnd() * 8, h = 6 + rnd() * 9;
-        const rot = side % 2 ? Math.PI / 2 : 0;
-        const x = side === 0 ? along : side === 1 ? out : side === 2 ? along : -out;
-        const z = side === 0 ? -out : side === 1 ? along : side === 2 ? out : along;
-        halls.push({ x, z, rot, sx: w, sy: h, sz: d });
-        roofs.push({ x, y: h, z, rot, sx: w + 0.8, sy: 0.6, sz: d + 0.8 });
-        // window strip facing the arena
-        const inward = 0.5 * d + 0.06;
-        const wx = side === 1 ? x - inward : side === 3 ? x + inward : x;
-        const wz = side === 0 ? z + inward : side === 2 ? z - inward : z;
-        wins.push({ x: wx, y: h * 0.55, z: wz, rot, sx: w * 0.8, sy: 0.8, sz: 0.1 });
+      for (let row = 0; row < 2; row++) {
+        let along = -HALF - 30;
+        while (along < HALF + 30) {
+          const w = 10 + rnd() * 12, gap = rnd() < 0.3 ? 6 : 1.2;
+          const d = 12 + rnd() * 8;
+          const h = row === 0 ? 9 + rnd() * 12 : 18 + rnd() * 20;
+          const out = ROAD + row * 22 + d / 2;
+          const c = along + w / 2;
+          const x = side === 0 ? c : side === 1 ? out : side === 2 ? -c : -out;
+          const z = side === 0 ? -out : side === 1 ? c : side === 2 ? out : -c;
+          blocks.push({ x, z, w, d, h, rot: side % 2 ? Math.PI / 2 : 0, color: tints[(rnd() * tints.length) | 0] });
+          along += w + gap;
+        }
       }
     }
-    instanced(g, unit, hall, halls, { cast: false });
-    instanced(g, unit, roof, roofs, { cast: false });
-    instanced(g, unit, windows, wins, { cast: false, receive: false });
-
+    const city = buildBuildings(blocks, { seed: 7 });
+    g.add(city.mesh);
+    arena.windowMaterial = city.wallMaterial;
+    // Rooftop clutter (vents, water tanks)
+    const clutter = [];
+    for (const b of blocks) {
+      const n = (rnd() * 3) | 0;
+      for (let i = 0; i < n; i++) {
+        clutter.push({ x: b.x + (rnd() - 0.5) * b.w * 0.6, y: b.h, z: b.z + (rnd() - 0.5) * b.d * 0.6, rot: b.rot, sx: 1.5 + rnd() * 2.5, sy: 0.8 + rnd() * 1.6, sz: 1.5 + rnd() * 2.5 });
+      }
+    }
+    const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    instanced(g, unit, mat(0x8d867d, { roughness: 0.8 }), clutter, { cast: true });
     // Smokestacks with glowing rims
     const stacks = [[-78, -70], [70, -82], [84, 64], [-70, 80], [-92, 10], [92, -20]];
     const stackGeo = new THREE.CylinderGeometry(2.2, 3, 36, 10).translate(0, 18, 0);
     const rimGeo = new THREE.CylinderGeometry(2.3, 2.3, 0.6, 10).translate(0, 36, 0);
-    instanced(g, stackGeo, hall, stacks.map(([x, z]) => ({ x, z })), { cast: false });
+    instanced(g, stackGeo, mat(0x3d3330, { roughness: 0.85, metalness: 0.2 }), stacks.map(([x, z]) => ({ x, z })), { cast: false });
     instanced(g, rimGeo, glow(0xff5a14, 2), stacks.map(([x, z]) => ({ x, z })), { cast: false });
     arena.animated.push((dt, t, game) => {
       if (!game) return;
@@ -270,6 +294,15 @@ export default {
     });
   },
 };
+
+/** Lamps every ~20 m along the outer ring road, facing the road. */
+function ringLamps() {
+  const out = [], d = HALF + 3.2;
+  for (let v = -HALF; v <= HALF; v += 20) {
+    out.push({ x: v, z: -d, rot: Math.PI }, { x: v, z: d, rot: 0 }, { x: -d, z: v, rot: -Math.PI / 2 }, { x: d, z: v, rot: Math.PI / 2 });
+  }
+  return out;
+}
 
 /** Deterministic PRNG so the floor looks the same every visit. */
 function mulberry(a) {

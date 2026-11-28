@@ -1,4 +1,6 @@
-// Game mode rules for "Proving Grounds": riders vs. escalating Lamplighter drone tiers.
+// Game mode rules for "Proving Grounds": a free-for-all brawl. Every sentry drone rides for
+// itself (its own team), so drones fight each other as well as the human riders.
+// Tiers escalate with the kills human riders score.
 // The match deals in *players* (slots with a controller and a vehicle), not in
 // "the player" vs "enemies", so remote human riders can join as extra slots later.
 
@@ -6,9 +8,14 @@ import { Vehicle } from '../entities/Vehicle.js';
 import { BotController } from '../controllers/BotController.js';
 import { VEHICLES } from '../vehicles/index.js';
 
+// Each drone in the brawl gets its own livery so you can tell them apart.
 const DRONE_PALETTES = [
   { body: 0x5d6b70, trim: 0x1c2124, accent: 0x45e0ff, glow: 0x45e0ff, metal: 0x9aa4a8 },
   { body: 0x6f6a5e, trim: 0x1f1d1a, accent: 0xffe27a, glow: 0xffd040, metal: 0xa49e90 },
+  { body: 0x3f5a3c, trim: 0x161a14, accent: 0x9dff6a, glow: 0x7dff4a, metal: 0x8d9a86 },
+  { body: 0x5b4a6e, trim: 0x18141e, accent: 0xd08aff, glow: 0xc070ff, metal: 0x9a90a6 },
+  { body: 0x2f4a66, trim: 0x111820, accent: 0x7ab8ff, glow: 0x5aa0ff, metal: 0x8c98a8 },
+  { body: 0x8a8a86, trim: 0x202020, accent: 0xff5a4a, glow: 0xff3a2a, metal: 0xb0b0ac },
 ];
 
 const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
@@ -48,17 +55,21 @@ export class Match {
     for (let i = 0; i < this.droneCount(); i++) this.addDrone();
   }
 
-  droneCount() { return Math.min(6, 3 + Math.floor(this.tier / 2)); }
+  droneCount() {
+    const base = this.game.arena.def.drones || 3;
+    return Math.min(base + 3, base + Math.floor(this.tier / 2));
+  }
 
   addDrone() {
     const tier = this.tier;
     const skill = Math.min(0.95, 0.35 + tier * 0.09);
+    const n = this.nextDroneId++;
     return this.addPlayer({
-      name: `SENTRY ${String(this.nextDroneId++).padStart(2, '0')}`,
-      team: 1,
+      name: `SENTRY ${String(n).padStart(2, '0')}`,
+      team: 100 + n, // unique team: free-for-all
       vehicleId: 'emberjack',
       controller: new BotController(skill),
-      palette: DRONE_PALETTES[tier % 2 ? 1 : 0],
+      palette: DRONE_PALETTES[n % DRONE_PALETTES.length],
       healthMult: 0.5 + tier * 0.07,
       damageMult: 0.4 + tier * 0.07,
     });
@@ -87,7 +98,7 @@ export class Match {
     vp.deaths++;
     vp.respawn = vp.human ? 3.2 : 4;
     if (kp && kp !== vp) kp.kills++;
-    if (victim.team === 1 && killer && killer.team !== 1) {
+    if (!vp.human && kp?.human) {
       this.droneKills++;
       if (this.droneKills % 5 === 0) {
         this.tier++;

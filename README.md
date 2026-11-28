@@ -17,8 +17,9 @@ python3 -m http.server 8000
 
 Then visit http://localhost:8000. (Opening the file directly with `file://` won't work — ES modules need HTTP.)
 
-**GitHub Pages:** Settings → Pages → Deploy from branch → pick the branch and `/ (root)`. Everything,
-including Three.js, is vendored in the repo, so the game has no runtime CDN dependencies.
+**GitHub Pages:** live at https://ulizel.github.io/GunRiders/. `.github/workflows/pages.yml` deploys on every
+push (Pages source: GitHub Actions). Everything, including Three.js, is vendored in the repo, so the game has
+no runtime CDN dependencies.
 
 ### Controls
 
@@ -38,10 +39,14 @@ Drifting refills boost. Gunfire bends toward targets in front of you. The mortar
 
 - **EMBERJACK** (Rook Calloway, "The Stoker", from Cinderhalt) — heavy, torquey, loves a long slide.
   Twin autocannons with a heat gauge; signature **Ember Mortar** lobs a slag shell that bursts into a pool of fire.
-- **The Proving Pit** (Cinderhalt Foundry) — test arena with a central crucible, cycling floor fire-vents,
-  launch ramps, explosive drums, smashable crates and concrete barriers.
-- **Proving Grounds mode** — endless fight against Lamplighter sentry drones. Every 5 wrecks raises the tier
-  (tougher, smarter, more drones).
+- **The Proving Pit** (Cinderhalt Foundry, 120 m) — compact arena with a central crucible, cycling floor
+  fire-vents, launch ramps, explosive drums, smashable crates and concrete barriers, ringed by the city.
+- **Cinderhalt Downtown** (236 m) — big street grid: alleys through every block, parking lots full of
+  explosive wrecks, foundry yards with vents, steam vents at crossings and the relay-pylon plaza.
+- **Moods** — every arena can be played at *Dust Dusk* (warm haze) or *Night Shift* (lamp pools,
+  headlights, falling ash). Chosen on the title screen.
+- **Proving Grounds mode** — free-for-all: every Lamplighter sentry drone rides for itself, so drones fight
+  each other as well as you. Every 5 wrecks *you* score raises the tier (tougher, smarter, more drones).
 - Pickups: Repair, Seeker rockets, Volt Cell (boost refill).
 
 ## Architecture
@@ -54,16 +59,18 @@ src/
   config.js             global tunables, quality presets, settings persistence
   game/Game.js          systems owner, fixed-tick simulation, render loop, gameplay authority
   game/Match.js         mode rules: player slots, spawns, scoring, drone tiers
-  core/                 Renderer (lights, shadows, bloom, auto quality), CameraRig, Input, Audio (synth), events
+  core/                 Renderer (lights, shadows, bloom, moods, auto quality), LookPass (tilt-shift + grade),
+                        CameraRig, Input, Audio (synth), events
   physics/              VehicleBody (arcade dynamics), collision primitives, impulse contacts
   entities/Vehicle.js   body + procedural model + weapons + health
   controllers/          LocalController (this device's input), BotController (AI)
   vehicles/             vehicle definitions (stats, handling, model builder) + registry
   weapons/              Autocannon, EmberMortar, SeekerLauncher, Projectiles, targeting/aim-assist
-  arenas/               arena definitions (layout, palette, floor painter, landmarks) + registry
-  world/                Arena builder, destructible Props, Hazards (vents, fire pools), Pickups
-  fx/                   Particles (GPU points), Debris, SkidMarks, Decals, Effects facade
-  ui/                   HUD, Menu, TouchControls
+  arenas/               arena definitions (layout, floor painter, landmarks), shared moods + registry
+  world/                Arena builder, Buildings (merged city blocks), Props, Hazards, Pickups
+  fx/                   Particles (GPU points), Debris, SkidMarks, Decals, Lightmaps (fake headlights /
+                        lamp pools), Weather (dust/ash + haze), Effects facade
+  ui/                   HUD, Minimap, Menu, TouchControls
   story/lore.js         shared world text
 ```
 
@@ -73,8 +80,11 @@ src/
   then register it in `src/vehicles/index.js` (and `PLAYABLE`).
 - **Signature weapon:** add a class to `src/weapons/` with `update(dt, pressed, game)` and a static `def`,
   register it in `src/weapons/index.js`.
-- **Arena:** copy `src/arenas/provingPit.js` (ramps, blocks, pillars, props, hazards, pickups, spawns,
-  `paintGround`, `decorate`) and register it in `src/arenas/index.js`.
+- **Arena:** copy `src/arenas/provingPit.js` or `downtown.js` (ramps, blocks, pillars, buildings, props,
+  hazards, pickups, lamps, spawns, optional `nav` street nodes for bots, `paintGround`, `decorate`) and
+  register it in `src/arenas/index.js` (+ `ARENA_ORDER`).
+- **Mood:** add a preset to `src/arenas/moods.js` (lights, fog, grade, lamps/windows/headlights, weather)
+  and reference it from an arena's `moods`.
 - **Pickup:** add an entry to `PICKUP_TYPES` in `src/world/Pickups.js`.
 
 ### Multiplayer-ready design (networking not implemented yet)

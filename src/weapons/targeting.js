@@ -25,12 +25,16 @@ export function hasLineOfSight(game, ax, az, bx, bz, height = 1.2) {
   const dx = bx - ax, dz = bz - az;
   const len = Math.hypot(dx, dz);
   const steps = Math.ceil(len / 1.5);
-  const cols = game.arena.colliders;
-  for (let s = 1; s < steps; s++) {
-    const t = s / steps, x = ax + dx * t, z = az + dz * t;
-    for (let i = 0; i < cols.length; i++) {
-      const c = cols[i];
-      if (c.active && c.top > height && pointInCollider(x, z, c)) return false;
+  const cols = game.arena.sightBlockers; // static cover only; props don't block sight
+  const minX = Math.min(ax, bx), maxX = Math.max(ax, bx), minZ = Math.min(az, bz), maxZ = Math.max(az, bz);
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
+    if (c.top <= height) continue;
+    const r = c.shape === 'circle' ? c.r : c.hx + c.hz;
+    if (c.x + r < minX || c.x - r > maxX || c.z + r < minZ || c.z - r > maxZ) continue; // outside segment bounds
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      if (pointInCollider(ax + dx * t, az + dz * t, c)) return false;
     }
   }
   return true;

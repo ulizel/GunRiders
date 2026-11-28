@@ -37,7 +37,7 @@ export class Pickups {
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: t.color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
       ring.position.y = 0.06;
       g.add(ring);
-      game.scene.add(g);
+      game.world.add(g);
       this.items.push({ ...d, t, group: g, icon, ring, active: true, timer: 0 });
     }
   }

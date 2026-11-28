@@ -9,12 +9,15 @@
 //     what a host would forward to peers. Clients would apply Vehicle.snapshot() data
 //     instead of simulating, and keep the presentation pass unchanged.
 
+import * as THREE from 'three';
 import { Events } from '../core/events.js';
 import { Renderer } from '../core/Renderer.js';
 import { CameraRig } from '../core/CameraRig.js';
 import { Input } from '../core/Input.js';
 import { Audio } from '../core/Audio.js';
 import { Effects } from '../fx/Effects.js';
+import { Weather } from '../fx/Weather.js';
+import { HEADLIGHT_MATERIAL } from '../fx/Lightmaps.js';
 import { Arena } from '../world/Arena.js';
 import { Props } from '../world/Props.js';
 import { Hazards } from '../world/Hazards.js';
@@ -42,6 +45,7 @@ export class Game {
     this.audio = new Audio(this.settings);
     this.input = new Input(canvas.parentElement, this.events);
     this.effects = new Effects(this.scene, this.gfx, this.cameraRig, this.audio);
+    this.weather = new Weather(this.scene, this.effects);
 
     this.time = 0;
     this.acc = 0;
@@ -50,8 +54,7 @@ export class Game {
     this.vehicles = [];
     this.frozen = false;
 
-    this.loadArena('provingPit');
-    this.cameraRig.bounds = this.arena.half;
+    this.loadArena(ARENAS[this.settings.arena] ? this.settings.arena : 'provingPit');
     this.projectiles = new Projectiles(this);
     this.match = new Match(this);
 
@@ -65,14 +68,50 @@ export class Game {
     requestAnimationFrame(this.frame);
   }
 
+  /** Build an arena. Everything arena-specific lives under this.world so it can be swapped. */
   loadArena(id) {
+    if (this.world) this.unloadArena();
     const def = ARENAS[id];
-    this.arena = new Arena(def, this.scene, this.gfx.preset);
-    this.gfx.setupLights(def.palette);
+    this.arenaId = id;
+    this.world = new THREE.Group();
+    this.scene.add(this.world);
+    this.arena = new Arena(def, this.world, this.gfx.preset);
+    this.cameraRig.bounds = this.arena.half;
+    if (!this.gfx.sun) this.gfx.setupLights();
     this.props = new Props(this, def.props);
     this.hazards = new Hazards(this, def.hazards);
     this.pickups = new Pickups(this, def.pickups);
     this.effects.density = this.gfx.preset.particles;
+    this.setMood(def.moods[this.settings.mood] ? this.settings.mood : def.defaultMood);
+  }
+
+  unloadArena() {
+    this.match?.clear();
+    this.projectiles?.clear();
+    this.hazards?.clear();
+    this.scene.remove(this.world);
+    this.world.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    this.world = null;
+  }
+
+  /** Swap arenas from the title screen (keeps the demo brawl running). */
+  switchArena(id) {
+    if (id === this.arenaId) return;
+    this.loadArena(id);
+    this.settings.arena = id;
+    saveSettings(this.settings);
+    this.startAttract();
+  }
+
+  /** Switch the arena's lighting preset (also used live from the title screen). */
+  setMood(id) {
+    const m = this.arena.def.moods[id];
+    this.moodId = id;
+    this.gfx.applyMood(m);
+    this.arena.applyMood(m);
+    HEADLIGHT_MATERIAL.opacity = m.headlights;
+    this.weather.setMood(m.weather, m.haze);
+    if (this.settings.mood !== id) { this.settings.mood = id; saveSettings(this.settings); }
   }
 
   bindEvents() {
@@ -93,7 +132,7 @@ export class Game {
     this.match = new Match(this);
     this.match.tier = 2;
     for (let i = 0; i < 4; i++) {
-      this.match.addPlayer({ name: `DEMO ${i}`, team: 10 + (i % 2), vehicleId: 'emberjack', controller: new BotController(0.6), palette: i % 2 ? undefined : { body: 0x5d6b70, accent: 0x45e0ff, glow: 0x45e0ff } });
+      this.match.addPlayer({ name: `DEMO ${i}`, team: 10 + i, vehicleId: 'emberjack', controller: new BotController(0.6), palette: i === 0 ? undefined : [{ body: 0x5d6b70, accent: 0x45e0ff, glow: 0x45e0ff }, { body: 0x3f5a3c, accent: 0x9dff6a, glow: 0x7dff4a }, { body: 0x5b4a6e, accent: 0xd08aff, glow: 0xc070ff }][i - 1] });
     }
     this.match.update = () => { // demo riders simply respawn in place
       for (const p of this.match.players) if (!p.vehicle.alive && (p.respawn -= TICK) <= 0) this.match.spawn(p);
@@ -298,6 +337,7 @@ export class Game {
       this.audio.updateEngine(b.speed / b.p.boostSpeed, lv.controls.throttle, b.boosting, lv.alive ? lv.skidAmount || 0 : 0, active && lv.alive);
     }
     if (this.state === 'menu' || this.state === 'paused') this.audio.updateEngine(0, 0, false, 0, false);
+    this.weather.update(vdt, this.effects.focus.x, this.effects.focus.z, this.gfx.pixelScale, this.effects.density);
     this.effects.update(vdt);
     this.gfx.followShadow(this.effects.focus.x, this.effects.focus.z);
     if (this.state !== 'menu') this.hud.update(dt);

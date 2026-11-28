@@ -9,9 +9,9 @@ export const isTouchDevice =
 export const isMobile = isTouchDevice && Math.min(screen.width, screen.height) < 900;
 
 export const QUALITY_PRESETS = {
-  low: { pixelRatio: 1, shadows: false, shadowSize: 512, bloom: false, particles: 0.5, groundTex: 1024 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, bloom: false, particles: 0.8, groundTex: 2048 },
-  high: { pixelRatio: 2, shadows: true, shadowSize: 2048, bloom: true, particles: 1, groundTex: 2048 },
+  low: { pixelRatio: 1, shadows: false, shadowSize: 512, bloom: false, look: false, particles: 0.5, groundTex: 1024 },
+  medium: { pixelRatio: 1.5, shadows: true, shadowSize: 1024, bloom: false, look: true, particles: 0.8, groundTex: 2048 },
+  high: { pixelRatio: 2, shadows: true, shadowSize: 2048, bloom: true, look: true, particles: 1, groundTex: 2048 },
 };
 
 export const DEFAULT_QUALITY = isMobile ? 'medium' : 'high';

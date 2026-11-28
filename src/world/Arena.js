@@ -3,6 +3,8 @@
 
 import * as THREE from 'three';
 import { makeBox, makeCircle } from '../physics/collision.js';
+import { poolTexture } from '../fx/Lightmaps.js';
+import { buildBuildings } from './Buildings.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -33,7 +35,7 @@ export class Arena {
     scene.add(this.group);
     this.colliders = [];
     this.half = def.half;
-    this.ramps = def.ramps.map((r) => ({ ...r, c: Math.cos(r.rot), s: Math.sin(r.rot) }));
+    this.ramps = (def.ramps || []).map((r) => ({ ...r, c: Math.cos(r.rot), s: Math.sin(r.rot) }));
     this.heightAt = this.heightAt.bind(this);
     this.animated = [];
 
@@ -41,6 +43,8 @@ export class Arena {
     this.buildPerimeter();
     this.buildBlocks();
     this.buildRamps();
+    this.buildCity();
+    this.buildLamps();
     // Arena-specific set dressing & landmarks
     def.decorate?.(this, scene);
   }
@@ -82,7 +86,8 @@ export class Arena {
     this.group.add(ground);
 
     // Far backdrop floor so the fog never reveals an edge
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: def.palette.outerGround }));
+    this.farMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const far = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), this.farMat);
     far.position.y = -0.05;
     this.group.add(far);
   }
@@ -124,7 +129,7 @@ export class Arena {
   buildBlocks() {
     const def = this.def;
     const byMat = new Map();
-    for (const b of def.blocks) {
+    for (const b of def.blocks || []) {
       this.colliders.push(makeBox(b.x, b.z, b.w / 2, b.d / 2, b.rot || 0, b.h));
       const key = b.mat || 'steel';
       if (!byMat.has(key)) byMat.set(key, []);
@@ -137,7 +142,7 @@ export class Arena {
     }
     const cyl = new THREE.CylinderGeometry(1, 1, 1, 10);
     cyl.translate(0, 0.5, 0);
-    if (def.pillars.length) {
+    if (def.pillars?.length) {
       for (const p of def.pillars) this.colliders.push(makeCircle(p.x, p.z, p.r, p.h));
       instanced(this.group, cyl, def.materials.pillar, def.pillars.map((p) => ({ x: p.x, z: p.z, sx: p.r, sy: p.h, sz: p.r })));
     }
@@ -175,6 +180,57 @@ export class Arena {
         m.add(rail);
       }
     }
+  }
+
+  /** Static colliders tall enough to block sight (built lazily, after decorate()). */
+  get sightBlockers() {
+    if (!this._sight) this._sight = this.colliders.filter((c) => !c.owner && c.top > 1.6);
+    return this._sight;
+  }
+
+  /** Solid city buildings (colliders + one merged mesh with glowing windows). */
+  buildCity() {
+    const list = this.def.buildings;
+    if (!list?.length) return;
+    for (const b of list) this.colliders.push(makeBox(b.x, b.z, b.w / 2, b.d / 2, b.rot || 0, b.h));
+    const city = buildBuildings(list, { seed: this.def.citySeed || 5 });
+    this.group.add(city.mesh);
+    this.windowMaterial = city.wallMaterial;
+  }
+
+  /** Street lamps: instanced posts + bulbs, plus additive light pools on the ground. */
+  buildLamps() {
+    const lamps = this.def.lamps || [];
+    if (!lamps.length) return;
+    const H = 6.5;
+    const post = new THREE.CylinderGeometry(0.12, 0.18, H, 6).translate(0, H / 2, 0);
+    const arm = new THREE.BoxGeometry(0.12, 0.12, 1.6).translate(0, H, 0.7);
+    const bulb = new THREE.BoxGeometry(0.5, 0.18, 0.7).translate(0, H - 0.12, 1.4);
+    const list = lamps.map((l) => ({ x: l.x, z: l.z, rot: l.rot || 0 }));
+    instanced(this.group, post, this.def.materials.wallCap, list, { cast: true, receive: false });
+    instanced(this.group, arm, this.def.materials.wallCap, list, { cast: false, receive: false });
+    this.bulbMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffd59a, emissiveIntensity: 2 });
+    this.bulbMat.userData.glow = true;
+    instanced(this.group, bulb, this.bulbMat, list, { cast: false, receive: false });
+    this.poolMat = new THREE.MeshBasicMaterial({
+      color: 0xffb060, alphaMap: poolTexture(), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const pool = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const pools = lamps.map((l) => {
+      const r = l.rot || 0;
+      return { x: l.x + Math.sin(r) * 1.4, y: 0.05, z: l.z + Math.cos(r) * 1.4, sx: 13, sz: 13 };
+    });
+    const pm = instanced(this.group, pool, this.poolMat, pools, { cast: false, receive: false });
+    pm.renderOrder = 1;
+  }
+
+  /** Mood hooks for arena-owned visuals. */
+  applyMood(m) {
+    this.farMat.color.set(m.outerGround);
+    if (this.poolMat) { this.poolMat.opacity = 0.45 * m.lamps; this.poolMat.visible = m.lamps > 0; this.bulbMat.emissiveIntensity = 0.4 + 2.6 * m.lamps; }
+    if (this.windowMaterial) this.windowMaterial.emissiveIntensity = m.windows;
+    this.def.onMood?.(this, m);
   }
 
   update(dt, time, game) {

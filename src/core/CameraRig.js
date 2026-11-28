@@ -15,8 +15,9 @@ export class CameraRig {
     this.fovKick = 0;
     this.baseFov = camera.fov;
     this.time = 0;
-    this.height = 30;
-    this.back = 19;
+    // High, steep view (~72°): small cars, lots of arena on screen, tall buildings lean in
+    this.height = 46;
+    this.back = 15;
     this.orbit = 0;
     this.bounds = 1e4; // arena half-size, set by the game
   }
@@ -43,8 +44,8 @@ export class CameraRig {
 
     // Narrow screens (portrait phones) need more distance to see sideways.
     const aspect = this.camera.aspect;
-    const fit = aspect < 1 ? clamp(1.25 / aspect, 1, 1.9) : 1;
-    const targetZoom = (1 + clamp(speed / 40, 0, 1) * 0.2) * fit;
+    const fit = aspect < 1 ? clamp(1.1 / aspect, 1, 1.7) : 1;
+    const targetZoom = (1 + clamp(speed / 40, 0, 1) * 0.12) * fit;
     this.zoom = damp(this.zoom, targetZoom, 2, dt);
     this.fovKick = damp(this.fovKick, boosting ? 7 : 0, 4, dt);
     this.apply(dt);
@@ -55,7 +56,7 @@ export class CameraRig {
     this.time += dt;
     this.orbit += dt * 0.06;
     const r = 52;
-    this.camera.position.set(cx + Math.sin(this.orbit) * r, 30, cz + Math.cos(this.orbit) * r);
+    this.camera.position.set(cx + Math.sin(this.orbit) * r, 44, cz + Math.cos(this.orbit) * r);
     this.camera.lookAt(cx, 0, cz);
     this.camera.fov = this.baseFov + 8;
     this.camera.updateProjectionMatrix();

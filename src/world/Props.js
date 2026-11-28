@@ -16,6 +16,11 @@ const TYPES = {
     debris: [0x8e1d14, 0x2a2522], debrisCount: 4,
     explode: { radius: 6, damage: 34, force: 15, lift: 9, scale: 1.2 },
   },
+  wreck: { // dead parked cars: heavy cover that eventually gives
+    hp: 70, breakSpeed: 30, slow: 0.6, size: [2.1, 1.3, 4.3], respawn: 60,
+    debris: [0x5a4f45, 0x6b6560, 0x2a2522, 0x8a3a2a], debrisCount: 9,
+    explode: { radius: 5, damage: 22, force: 12, lift: 7, scale: 1.0 },
+  },
   barrier: {
     hp: 50, breakSpeed: 24, slow: 0.7, size: [3.4, 1.15, 0.95], respawn: 40,
     debris: [0x9a948c, 0x7d776f, 0xc9a032], debrisCount: 8,
@@ -38,7 +43,24 @@ export class Props {
     const concrete = mat(0x9a948c, { roughness: 0.95, metalness: 0 });
     const stripe = mat(0xd99a26, { roughness: 0.6 });
     const warn = glow(0xff3010, 1.5);
+    const wreckColors = [0x7a6a58, 0x5d6a70, 0x8a4a34, 0x6e6e62, 0x4a5a48, 0xa08a5a].map((c) => mat(c, { roughness: 0.7, metalness: 0.3 }));
+    const glassDark = mat(0x1d2226, { roughness: 0.3, metalness: 0.6 });
+    const tire = mat(0x151414, { roughness: 1, metalness: 0 });
     this.assets = {
+      wreck: () => {
+        const g = new THREE.Group();
+        const body = wreckColors[(Math.random() * wreckColors.length) | 0];
+        add(g, new THREE.BoxGeometry(2.0, 0.6, 4.2), body, 0, 0.55, 0);
+        const cab = new THREE.BoxGeometry(1.7, 0.5, 2.0);
+        const p = cab.attributes.position;
+        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setZ(i, p.getZ(i) * 0.7);
+        cab.computeVertexNormals();
+        add(g, cab, glassDark, 0, 1.1, -0.2);
+        add(g, new THREE.BoxGeometry(1.5, 0.06, 1.3), body, 0, 1.38, -0.25, false);
+        for (const [x, z] of [[-0.95, 1.3], [0.95, 1.3], [-0.95, -1.3], [0.95, -1.3]]) add(g, new THREE.BoxGeometry(0.3, 0.6, 0.6), tire, x, 0.3, z, false);
+        g.rotation.z = (Math.random() - 0.5) * 0.06;
+        return g;
+      },
       crate: () => {
         const g = new THREE.Group();
         const [w, h, d] = TYPES.crate.size;
@@ -74,7 +96,7 @@ export class Props {
     const mesh = this.assets[d.type]();
     mesh.position.set(d.x, 0, d.z);
     mesh.rotation.y = d.rot || 0;
-    this.game.scene.add(mesh);
+    this.game.world.add(mesh);
     const top = t.size ? t.size[1] : t.height;
     const col = t.size
       ? makeBox(d.x, d.z, t.size[0] / 2, t.size[2] / 2, d.rot || 0, top)
